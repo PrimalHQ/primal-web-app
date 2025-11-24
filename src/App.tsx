@@ -15,6 +15,7 @@ import { AppProvider } from './contexts/AppContext';
 import { ReadsProvider } from './contexts/ReadsContext';
 import { AdvancedSearchProvider } from './contexts/AdvancedSearchContext';
 import { DMProvider } from './contexts/DMContext';
+import { clearExpiredCache } from './lib/reactionCache';
 import 'media-chrome';
 import "media-chrome/media-theme-element";
 import 'hls-video-element';
@@ -57,6 +58,9 @@ const App: Component = () => {
     connect();
     initRelayWorker();
     removeSWTimestamp();
+
+    // Clear expired reaction cache entries on startup
+    clearExpiredCache();
   });
 
   onCleanup(() => {

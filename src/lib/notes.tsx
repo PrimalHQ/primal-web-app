@@ -348,16 +348,35 @@ export const sendContentReport = async (noteId: string, pubkey: string, reason: 
 
 }
 
-export const sendLike = async (note: PrimalNote | PrimalArticle | PrimalDVM, opts?: SendEventOpts) => {
+/**
+ * Send an emoji reaction to a note (NIP-25 and NIP-30)
+ * @param note - The note to react to
+ * @param emoji - The emoji to react with (or '+' for like)
+ * @param customEmoji - Optional custom emoji metadata (NIP-30)
+ * @param opts - Optional sendEvent options (e.g. onAbort)
+ */
+export const sendReaction = async (
+  note: PrimalNote | PrimalArticle | PrimalDVM,
+  emoji: string,
+  customEmoji?: { shortcode: string; imageUrl: string },
+  opts?: SendEventOpts,
+) => {
+  const noteKind = 'post' in note ? note.post?.noteKind : undefined;
   const event = {
-    content: '+',
+    content: emoji,
     kind: Kind.Reaction,
     tags: [
       ['e', note.id],
       ['p', note.pubkey],
+      ['k', String(noteKind || 1)], // NIP-25: kind of reacted event
     ],
     created_at: Math.floor((new Date()).getTime() / 1000),
   };
+
+  // NIP-30: Custom emoji support
+  if (customEmoji) {
+    event.tags.push(['emoji', customEmoji.shortcode, customEmoji.imageUrl]);
+  }
 
   // @ts-ignore
   if (note.coordinate) {
@@ -366,7 +385,14 @@ export const sendLike = async (note: PrimalNote | PrimalArticle | PrimalDVM, opt
   }
 
   return await sendEvent(event, undefined, opts);
+};
 
+/**
+ * Legacy function for backward compatibility
+ * @deprecated Use sendReaction instead
+ */
+export const sendLike = async (note: PrimalNote | PrimalArticle | PrimalDVM, opts?: SendEventOpts) => {
+  return sendReaction(note, '+', undefined, opts);
 }
 
 export const sendRepost = async (note: PrimalNote, opts?: SendEventOpts) => {

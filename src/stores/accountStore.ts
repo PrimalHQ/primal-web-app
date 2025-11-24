@@ -49,6 +49,8 @@ import {
   readBookmarks,
   saveRelaySettings,
   saveLikes,
+  saveReactions,
+  migrateLikesToReactions,
   saveFollowing,
   getStorage,
   saveMuteList,
@@ -69,8 +71,11 @@ import {
   readPrimalProxySettings,
 } from "../lib/localStore";
 
+import { invalidateCache } from "../lib/reactionCache";
+
 import {
   sendLike,
+  sendReaction,
   sendContacts,
   triggerImportEvents,
   sendMuteList,
@@ -139,7 +144,8 @@ export type LoginType = (typeof LOGIN_TYPES)[number];
 
 export type AccountStore = {
   loginType: LoginType,
-  likes: string[],
+  likes: string[], // Deprecated: Use reactions instead (kept for backward compatibility)
+  reactions: Record<string, string[]>, // noteId -> emoji[] mapping
   defaultRelays: string[],
   activeRelays: string[],
   // relayPool: SimplePool,
@@ -208,6 +214,7 @@ let membershipSocket: WebSocket | undefined;
 export const initAccountStore: AccountStore = {
   loginType: 'none',
   likes: [],
+  reactions: {},
   defaultRelays: [],
   activeRelays: [],
   relaySettings: {},
@@ -742,6 +749,7 @@ export const initAccountStore: AccountStore = {
     clearSec();
     setPublicKey(undefined);
     updateAccountStore('eventQueue', () => []);
+    updateAccountStore('reactions', () => ({}));
 
     localStorage.removeItem('bunkerUrl');
     localStorage.removeItem('clientConnectionUrl');
@@ -978,6 +986,87 @@ export const initAccountStore: AccountStore = {
     }
 
     return success;
+  };
+
+  /**
+   * Add an emoji reaction to a note (NIP-25/NIP-30)
+   */
+  export const addReaction = async (
+    note: PrimalNote | PrimalArticle | PrimalDVM,
+    emoji: string,
+    customEmoji?: { shortcode: string; imageUrl: string },
+    onRevert?: () => void,
+  ) => {
+    const noteReactions = accountStore.reactions[note.id] || [];
+
+    // Only allow ONE reaction per note - block all subsequent reactions
+    if (noteReactions.length > 0) {
+      console.log('[addReaction] Already reacted to this note', {
+        noteId: note.id,
+        existingEmoji: noteReactions[0],
+        attemptedEmoji: emoji
+      });
+      return false;
+    }
+
+    console.log('[addReaction] Sending reaction...', {
+      noteId: note.id,
+      emoji,
+      pubkey: accountStore.publicKey,
+      relayCount: accountStore.activeRelays.length,
+    });
+
+    const revert = () => {
+      updateAccountStore('reactions', note.id, (reacts) =>
+        (reacts || []).filter(e => e !== emoji)
+      );
+      saveReactions(accountStore.publicKey, accountStore.reactions);
+      onRevert && onRevert();
+    };
+
+    const { success } = await sendReaction(
+      note,
+      emoji,
+      customEmoji,
+      { onAbort: revert },
+    );
+
+    console.log('[addReaction] Reaction sent:', { success, noteId: note.id, emoji });
+
+    if (success) {
+      updateAccountStore('reactions', note.id, (reacts) => [...(reacts || []), emoji]);
+      saveReactions(accountStore.publicKey, accountStore.reactions);
+
+      // Invalidate cache to force fresh fetch on next view
+      invalidateCache(note.id, accountStore.publicKey);
+      console.log('[addReaction] Cache invalidated for note:', note.id);
+    }
+
+    return success;
+  };
+
+  /**
+   * Remove an emoji reaction from a note
+   * TODO: Implement deletion by finding and deleting the kind 7 event
+   */
+  export const removeReaction = async (
+    note: PrimalNote | PrimalArticle | PrimalDVM,
+    emoji: string
+  ) => {
+    const noteReactions = accountStore.reactions[note.id] || [];
+
+    if (!noteReactions.includes(emoji)) {
+      return false;
+    }
+
+    // TODO: Find the reaction event and delete it (kind 5)
+    // For now, just update local state
+    updateAccountStore('reactions', note.id, (reacts) =>
+      (reacts || []).filter(e => e !== emoji)
+    );
+    saveReactions(accountStore.publicKey, accountStore.reactions);
+
+    return true;
   };
 
   export const addRelay = (url: string) => {
@@ -2263,6 +2352,11 @@ export const initAccountStore: AccountStore = {
     updateAccountStore('bookmarks', () => [...bks]);
     fetchBookmarks();
 
+    // Migrate likes to reactions format on login
+    const migratedReactions = migrateLikesToReactions(pubkey);
+    updateAccountStore('reactions', () => migratedReactions);
+    saveReactions(pubkey, migratedReactions);
+
 // ===========================================
     const useProxy = readPrimalProxySettings(pubkey);
     updateAccountStore('proxyThroughPrimal', useProxy);
@@ -2414,6 +2508,7 @@ export const initAccountStore: AccountStore = {
   export const loginGuest = () => {
     setPublicKey(undefined);
     updateAccountStore('activeUser', () => undefined);
+    updateAccountStore('reactions', () => ({}));
     updateAccountStore('loginType', () => 'guest');
     updateAccountStore('isKeyLookupDone', () => true);
   };
