@@ -407,20 +407,18 @@ const Note: Component<NoteProps> = (props) => {
 
           <div class={styles.content}>
 
-            <div class={`${styles.message} ${bigMessageFont() ? styles.bigFont : ''}`}>
-              <ParsedNote
-                note={props.note}
-                width={Math.min(598, window.innerWidth)}
-                margins={isPhone() ? 42 : 1}
-              />
-            </div>
-
-            <NoteTranslation
-              note={props.note}
-              width={Math.min(598, window.innerWidth)}
-              margins={isPhone() ? 42 : 1}
-              primary={true}
-            />
+            <NoteTranslation note={props.note} primary={true}>
+              {(note, translated) => (
+                <div class={`${styles.message} ${bigMessageFont() ? styles.bigFont : ''}`}>
+                  <ParsedNote
+                    note={note}
+                    width={Math.min(598, window.innerWidth)}
+                    margins={isPhone() ? 42 : 1}
+                    noPreviews={translated}
+                  />
+                </div>
+              )}
+            </NoteTranslation>
 
             <div class={styles.topZaps}>
               <NoteTopZaps
@@ -552,24 +550,22 @@ const Note: Component<NoteProps> = (props) => {
 
           <NoteReplyToHeader note={props.note} defaultParentAuthor={props.defaultParentAuthor} />
 
-          <div
-            class={`${styles.message} ${bigMessageFont() ? styles.bigFont : ''}`}
-            // href={!props.onClick ? noteLinkId() : ''}
-            onClick={() => navToThread(props.note)}
-          >
-            <ParsedNote
-              note={props.note}
-              shorten={props.shorten}
-              width={window.innerWidth}
-              margins={45}
-            />
-          </div>
-
-          <NoteTranslation
-            note={props.note}
-            width={window.innerWidth}
-            margins={45}
-          />
+          <NoteTranslation note={props.note}>
+            {(note, translated) => (
+              <div
+                class={`${styles.message} ${bigMessageFont() ? styles.bigFont : ''}`}
+                onClick={() => navToThread(props.note)}
+              >
+                <ParsedNote
+                  note={note}
+                  shorten={props.shorten}
+                  width={window.innerWidth}
+                  margins={45}
+                  noPreviews={translated}
+                />
+              </div>
+            )}
+          </NoteTranslation>
 
           <NoteTopZapsCompact
             note={props.note}
@@ -638,32 +634,29 @@ const Note: Component<NoteProps> = (props) => {
 
               <NoteReplyToHeader note={props.note} defaultParentAuthor={props.defaultParentAuthor} />
 
-              <div
-                class={styles.message}
-                // href={!props.onClick ? noteLinkId() : ''}
-                onClick={(e) => {
-                  if (app?.showNoteVideoContextMenu) {
-                    e.preventDefault();
-                    return false;
-                  }
-                  navToThread(props.note)
-                }}
-              >
-                <ParsedNote
-                  note={props.note}
-                  shorten={props.shorten}
-                  width={Math.min(510, window.innerWidth - 72)}
-                  margins={1}
-                  footerSize="short"
-                />
-              </div>
-
-              <NoteTranslation
-                note={props.note}
-                width={Math.min(510, window.innerWidth - 72)}
-                margins={1}
-                footerSize="short"
-              />
+              <NoteTranslation note={props.note}>
+                {(note, translated) => (
+                  <div
+                    class={styles.message}
+                    onClick={(e) => {
+                      if (app?.showNoteVideoContextMenu) {
+                        e.preventDefault();
+                        return false;
+                      }
+                      navToThread(props.note)
+                    }}
+                  >
+                    <ParsedNote
+                      note={note}
+                      shorten={props.shorten}
+                      width={Math.min(510, window.innerWidth - 72)}
+                      margins={1}
+                      footerSize="short"
+                      noPreviews={translated}
+                    />
+                  </div>
+                )}
+              </NoteTranslation>
 
               <NoteTopZapsCompact
                 note={props.note}
@@ -771,22 +764,20 @@ const Note: Component<NoteProps> = (props) => {
 
               <NoteReplyToHeader note={props.note} defaultParentAuthor={props.defaultParentAuthor} />
 
-              <div class={styles.message}>
-                <ParsedNote
-                  note={props.note}
-                  shorten={props.shorten}
-                  width={Math.min(508, window.innerWidth - 72)}
-                  margins={58}
-                  footerSize="short"
-                />
-              </div>
-
-              <NoteTranslation
-                note={props.note}
-                width={Math.min(508, window.innerWidth - 72)}
-                margins={58}
-                footerSize="short"
-              />
+              <NoteTranslation note={props.note}>
+                {(note, translated) => (
+                  <div class={styles.message}>
+                    <ParsedNote
+                      note={note}
+                      shorten={props.shorten}
+                      width={Math.min(508, window.innerWidth - 72)}
+                      margins={58}
+                      footerSize="short"
+                      noPreviews={translated}
+                    />
+                  </div>
+                )}
+              </NoteTranslation>
             </div>
           </div>
         </div>

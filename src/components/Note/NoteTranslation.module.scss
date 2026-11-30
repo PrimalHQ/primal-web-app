@@ -17,7 +17,6 @@
 
 .button {
   border: none;
-  outline: none;
   box-shadow: none;
   background: none;
   padding: 0;
@@ -44,17 +43,6 @@
   font-size: 13px;
   font-weight: 400;
   line-height: 18px;
-}
-
-.translated {
-  margin-top: 10px;
-  padding: 12px;
-  border-radius: 8px;
-  background-color: var(--background-input);
-  color: var(--text-primary);
-  font-size: 16px;
-  font-weight: 400;
-  line-height: 20px;
 }
 
 .error {

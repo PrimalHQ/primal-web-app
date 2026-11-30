@@ -22,11 +22,17 @@ const NotePrimary: Component<{ note: PrimalNote, id?: string }> = (props) => {
       <NoteHeader note={props.note} primary={true} />
       <div class={styles.content}>
 
-        <div class={styles.message}>
-          <ParsedNote note={props.note} width={Math.min(574, window.innerWidth)} />
-        </div>
-
-        <NoteTranslation note={props.note} width={Math.min(574, window.innerWidth)} />
+        <NoteTranslation note={props.note}>
+          {(note, translated) => (
+            <div class={styles.message}>
+              <ParsedNote
+                note={note}
+                width={Math.min(574, window.innerWidth)}
+                noPreviews={translated}
+              />
+            </div>
+          )}
+        </NoteTranslation>
 
         <NoteFooter note={props.note} wide={true} />
       </div>
