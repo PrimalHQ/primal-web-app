@@ -11,15 +11,10 @@ export type TranslationResult = {
   fromCache: boolean,
 };
 
-type ProtectedToken = {
-  token: string,
-  value: string,
-};
-
 const endpointKey = 'primalTranslationEndpoint';
 const apiKeyKey = 'primalTranslationApiKey';
 const targetLanguageKey = 'primalTranslationTargetLanguage';
-const cachePrefix = 'primalTranslationCache:v1';
+const cachePrefix = 'primalTranslationCache:v2';
 
 export const translationSettingsChanged = 'primalTranslationSettingsChanged';
 
@@ -135,24 +130,36 @@ const writeCachedTranslation = (content: string, settings: TranslationSettings, 
   }
 };
 
-const protectedPattern = /https?:\/\/[^\s<>()]+|nostr:[a-z0-9]+1[a-z0-9]+|(?:npub|nprofile|note|nevent|naddr)1[a-z0-9]+|#[A-Za-z0-9_]+|@[A-Za-z0-9_.-]+/gi;
+const protectedPattern = /https?:\/\/[^\s<>()]+|nostr:[a-z0-9]+1[a-z0-9]+|(?:npub|nprofile|note|nevent|naddr)1[a-z0-9]+|#[\p{L}\p{M}\p{N}_]+|@[A-Za-z0-9_.-]+/giu;
 
 const protectContent = (content: string) => {
-  const tokens: ProtectedToken[] = [];
+  let prefix = 'PRIMALTRANSLATIONTOKEN';
+  const upperContent = content.toUpperCase();
+  while (upperContent.includes(prefix)) prefix += 'X';
+
+  const tokens = new Map<string, string>();
 
   const text = content.replace(protectedPattern, (value) => {
-    const token = `PRIMALTRANSLATIONTOKEN${tokens.length}END`;
-    tokens.push({ token, value });
+    const token = `${prefix}${tokens.size}END`;
+    tokens.set(token, value);
     return token;
   });
 
-  return { text, tokens };
-};
+  const restore = (translated: string) => {
+    if (!tokens.size) return translated;
 
-const restoreContent = (content: string, tokens: ProtectedToken[]) => {
-  return tokens.reduce((translated, item) => {
-    return translated.replaceAll(item.token, item.value);
-  }, content);
+    const restored = translated.replace(new RegExp(`${prefix}\\d+END`, 'gi'), (token) => {
+      const key = token.toUpperCase();
+      const value = tokens.get(key);
+      if (value === undefined) throw new Error('translation_response_invalid');
+      tokens.delete(key);
+      return value;
+    });
+    if (tokens.size) throw new Error('translation_response_invalid');
+    return restored;
+  };
+
+  return { text, restore };
 };
 
 export const hasTranslatableNoteText = (content: string) => {
@@ -186,7 +193,7 @@ export const translateNoteContent = async (
   const cached = readCachedTranslation(content, normalizedSettings);
   if (cached) return cached;
 
-  const { text, tokens } = protectContent(content);
+  const { text, restore } = protectContent(content);
 
   const body: Record<string, string> = {
     q: text,
@@ -219,7 +226,7 @@ export const translateNoteContent = async (
   }
 
   const result: TranslationResult = {
-    translatedText: restoreContent(translated, tokens),
+    translatedText: restore(translated),
     detectedLanguage: detectedLanguage(data),
     targetLanguage,
     fromCache: false,
