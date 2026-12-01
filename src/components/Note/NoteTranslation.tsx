@@ -10,11 +10,19 @@ import {
 } from '../../lib/translation';
 import styles from './NoteTranslation.module.scss';
 
-const NoteTranslation: Component<{
+type NoteTranslationProps = {
   note: PrimalNote,
   children: (note: PrimalNote, translated: boolean) => JSX.Element,
   primary?: boolean,
-}> = (props) => {
+};
+
+const NoteTranslation: Component<NoteTranslationProps> = (props) => (
+  <Show when={JSON.stringify([props.note.id, props.note.content])} keyed>
+    {(_noteKey) => <NoteTranslationSession {...props} />}
+  </Show>
+);
+
+const NoteTranslationSession: Component<NoteTranslationProps> = (props) => {
 
   const intl = useIntl();
 
