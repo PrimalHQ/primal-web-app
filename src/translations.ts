@@ -3322,3 +3322,41 @@ export const readsMy = {
   },
 
 }
+
+export const noteTranslation = {
+  translate: {
+    id: 'noteTranslation.translate',
+    defaultMessage: 'Translate post',
+    description: 'Link under a note that translates it into the user\'s language',
+  },
+  translating: {
+    id: 'noteTranslation.translating',
+    defaultMessage: 'Translating…',
+    description: 'Shown while a note is being translated on this device',
+  },
+  hide: {
+    id: 'noteTranslation.hide',
+    defaultMessage: 'Hide translation',
+    description: 'Link that collapses a note translation',
+  },
+  translatedFrom: {
+    id: 'noteTranslation.translatedFrom',
+    defaultMessage: 'Translated from {language} on this device',
+    description: 'Caption above a translated note',
+  },
+  sameLanguage: {
+    id: 'noteTranslation.sameLanguage',
+    defaultMessage: 'This post is already in your language',
+    description: 'Shown when the detected note language matches the user language',
+  },
+  unavailable: {
+    id: 'noteTranslation.unavailable',
+    defaultMessage: 'Your browser can\'t translate {language} yet',
+    description: 'Shown when the browser has no on-device model for this language pair',
+  },
+  failed: {
+    id: 'noteTranslation.failed',
+    defaultMessage: 'Translation failed. Try again.',
+    description: 'Shown when on-device translation throws an error',
+  },
+};
