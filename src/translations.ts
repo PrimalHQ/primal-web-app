@@ -3322,3 +3322,41 @@ export const readsMy = {
   },
 
 }
+
+export const noteTranslation = {
+  translate: {
+    id: 'noteTranslation.translate',
+    defaultMessage: 'Translate',
+    description: 'Translate note content link label',
+  },
+  working: {
+    id: 'noteTranslation.working',
+    defaultMessage: 'Translating…',
+    description: 'Translation in progress label',
+  },
+  showOriginal: {
+    id: 'noteTranslation.showOriginal',
+    defaultMessage: 'Show original',
+    description: 'Restore original note content label',
+  },
+  sameLanguage: {
+    id: 'noteTranslation.sameLanguage',
+    defaultMessage: 'Already in your language',
+    description: 'Note content is already in the target language',
+  },
+  unsupported: {
+    id: 'noteTranslation.unsupported',
+    defaultMessage: 'Translation is not available in this browser',
+    description: 'Browser lacks the built-in translation APIs',
+  },
+  unavailable: {
+    id: 'noteTranslation.unavailable',
+    defaultMessage: 'Translation model not available for this language',
+    description: 'Browser cannot download a model for this language pair',
+  },
+  error: {
+    id: 'noteTranslation.error',
+    defaultMessage: 'Translation failed',
+    description: 'Translation failed label',
+  },
+}
