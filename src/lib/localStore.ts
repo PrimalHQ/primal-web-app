@@ -4,6 +4,7 @@ import { convertToUser, userName } from "../stores/profile";
 import { EmojiOption, MembershipStatus, NostrRelays, NostrRelaySignedEvent, NostrStats, PrimalArticleFeed, PrimalDVM, PrimalFeed, PrimalUser, SelectionOption, SenderMessageCount, UserRelation, UserStats } from "../types/primal";
 import { LegendCustomizationConfig } from "./premium";
 import { StreamingData } from "./streaming";
+import type { TranslationSettings } from "./noteTranslation";
 
 export type LocalStore = {
   following: string[],
@@ -59,6 +60,7 @@ export type LocalStore = {
   legendCustomization: LegendCustomizationConfig | undefined,
   membershipStatus: MembershipStatus | undefined,
   eventQueue: NostrRelaySignedEvent[] | undefined,
+  translationSettings: TranslationSettings | undefined,
 };
 
 export type UploadTime = {
@@ -122,6 +124,7 @@ export const emptyStorage: LocalStore = {
   legendCustomization: undefined,
   membershipStatus: undefined,
   eventQueue: undefined,
+  translationSettings: undefined,
 }
 
 export const storageName = (pubkey?: string) => {

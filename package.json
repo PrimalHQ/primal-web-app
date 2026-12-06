@@ -11,7 +11,8 @@
     "serve": "vite preview",
     "host": "vite preview --host",
     "extract": "formatjs extract",
-    "compile": "formatjs compile"
+    "compile": "formatjs compile",
+    "test": "vitest run"
   },
   "license": "MIT",
   "devDependencies": {
@@ -21,7 +22,8 @@
     "typescript": "5.2.2",
     "vite": "4.4.9",
     "vite-plugin-pwa": "1.0.1",
-    "vite-plugin-solid": "2.7.0"
+    "vite-plugin-solid": "2.7.0",
+    "vitest": "^0.34.6"
   },
   "dependencies": {
     "@cashu/cashu-ts": "0.9.0",

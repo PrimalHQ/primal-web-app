@@ -1211,6 +1211,58 @@ export const note = {
       description: 'Continue editing the poll',
     },
   },
+  translation: {
+    translate: {
+      id: 'note.translation.translate',
+      defaultMessage: 'Translate',
+      description: 'Button to translate a note into the user language',
+    },
+    translating: {
+      id: 'note.translation.translating',
+      defaultMessage: 'Translating…',
+      description: 'Label shown while a note is being translated',
+    },
+    showOriginal: {
+      id: 'note.translation.showOriginal',
+      defaultMessage: 'Show original',
+      description: 'Button to switch a translated note back to the original text',
+    },
+    translatedFrom: {
+      id: 'note.translation.translatedFrom',
+      defaultMessage: 'Translated from {language}',
+      description: 'Label indicating the detected source language of a translated note',
+    },
+    translated: {
+      id: 'note.translation.translated',
+      defaultMessage: 'Translated',
+      description: 'Label indicating a note is shown translated when the source language is unknown',
+    },
+    sameLanguage: {
+      id: 'note.translation.sameLanguage',
+      defaultMessage: 'Already in {language}',
+      description: 'Label shown when a note is already written in the target language',
+    },
+    failed: {
+      id: 'note.translation.failed',
+      defaultMessage: 'Translation failed.',
+      description: 'Label shown when note translation fails',
+    },
+    retry: {
+      id: 'note.translation.retry',
+      defaultMessage: 'Retry',
+      description: 'Button to retry a failed note translation',
+    },
+    unavailable: {
+      id: 'note.translation.unavailable',
+      defaultMessage: 'Translation is not available in this browser.',
+      description: 'Label shown when no translation provider is available',
+    },
+    configure: {
+      id: 'note.translation.configure',
+      defaultMessage: 'Set up translation',
+      description: 'Link to the translation settings page',
+    },
+  },
 };
 
 export const notificationTypeTranslations: Record<string, string> = {
@@ -1832,6 +1884,78 @@ export const settings = {
       id: 'settings.appearance.caption',
       defaultMessage: 'Select a theme',
       description: 'Caption for theme selection',
+    },
+  },
+  translation: {
+    title: {
+      id: 'settings.translation.title',
+      defaultMessage: 'Translation',
+      description: 'Title of the translation settings sub-page',
+    },
+    caption: {
+      id: 'settings.translation.caption',
+      defaultMessage: 'Translate notes into your language',
+      description: 'Caption for note translation settings',
+    },
+    description: {
+      id: 'settings.translation.description',
+      defaultMessage: 'Notes are only translated when you tap Translate. With the built-in browser translator, translation happens on your device and note text never leaves it. With a LibreTranslate service, the note text is sent to the endpoint you configure.',
+      description: 'Description of note translation settings and privacy behavior',
+    },
+    targetLanguage: {
+      id: 'settings.translation.targetLanguage',
+      defaultMessage: 'Translate notes into',
+      description: 'Label for the target language selector',
+    },
+    provider: {
+      id: 'settings.translation.provider',
+      defaultMessage: 'Translation service',
+      description: 'Label for the translation provider selector',
+    },
+    providerAuto: {
+      id: 'settings.translation.providerAuto',
+      defaultMessage: 'Automatic (browser first, then LibreTranslate)',
+      description: 'Label for the automatic translation provider option',
+    },
+    providerBrowser: {
+      id: 'settings.translation.providerBrowser',
+      defaultMessage: 'Built-in browser translator only',
+      description: 'Label for the browser-only translation provider option',
+    },
+    providerLibre: {
+      id: 'settings.translation.providerLibre',
+      defaultMessage: 'LibreTranslate only',
+      description: 'Label for the LibreTranslate-only provider option',
+    },
+    browserUnavailable: {
+      id: 'settings.translation.browserUnavailable',
+      defaultMessage: 'This browser does not provide a built-in translator.',
+      description: 'Label shown when the browser has no built-in translator',
+    },
+    endpoint: {
+      id: 'settings.translation.endpoint',
+      defaultMessage: 'LibreTranslate endpoint',
+      description: 'Label for the LibreTranslate endpoint input',
+    },
+    endpointPlaceholder: {
+      id: 'settings.translation.endpointPlaceholder',
+      defaultMessage: 'https://your-libretranslate.example.com',
+      description: 'Placeholder for the LibreTranslate endpoint input',
+    },
+    apiKey: {
+      id: 'settings.translation.apiKey',
+      defaultMessage: 'API key (optional)',
+      description: 'Label for the LibreTranslate API key input',
+    },
+    clearCache: {
+      id: 'settings.translation.clearCache',
+      defaultMessage: 'Clear translation cache',
+      description: 'Button to clear cached note translations',
+    },
+    cacheCleared: {
+      id: 'settings.translation.cacheCleared',
+      defaultMessage: 'Translation cache cleared',
+      description: 'Confirmation that the translation cache was cleared',
     },
   },
   homeFeeds: {
