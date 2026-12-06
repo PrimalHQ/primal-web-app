@@ -4,6 +4,8 @@ import { PrimalNote } from '../../../types/primal';
 import ParsedNote from '../../ParsedNote/ParsedNote';
 import NoteFooter from '../NoteFooter/NoteFooter';
 import NoteHeader from '../NoteHeader/NoteHeader';
+import NoteTranslate from '../../NoteTranslate/NoteTranslate';
+import { Show } from 'solid-js';
 
 import styles from './NotePrimary.module.scss';
 
@@ -24,6 +26,10 @@ const NotePrimary: Component<{ note: PrimalNote, id?: string }> = (props) => {
         <div class={styles.message}>
           <ParsedNote note={props.note} width={Math.min(574, window.innerWidth)} />
         </div>
+
+        <Show when={typeof props.note.post.content === 'string' && props.note.post.content.length > 0}>
+          <NoteTranslate content={props.note.post.content} />
+        </Show>
 
         <NoteFooter note={props.note} wide={true} />
       </div>
