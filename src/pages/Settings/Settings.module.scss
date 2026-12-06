@@ -1327,3 +1327,38 @@
   gap: 8px;
   margin: 20px;
 }
+
+.translationLanguages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.translationLanguage {
+  background: none;
+  border: 1px solid var(--devider);
+  border-radius: 16px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 18px;
+  padding: 6px 12px;
+
+  &:hover {
+    color: var(--text-primary);
+  }
+
+  &.selected {
+    border-color: var(--accent);
+    color: var(--text-primary);
+  }
+}
+
+.translationEndpoint {
+  margin-top: 16px;
+}
+
+.translationCache {
+  margin-top: 20px;
+}
