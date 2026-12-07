@@ -30,7 +30,8 @@ import {
   updateAvailableFeeds,
   updateAvailableFeedsTop
 } from "../lib/availableFeeds";
-import { readSystemDarkMode, saveAnimated, saveHomeFeeds, saveNWC, saveNWCActive, savePrimalProxySettings, saveReadsFeeds, saveSystemDarkMode, saveTheme } from "../lib/localStore";
+import { readNoteTranslation, readSystemDarkMode, saveAnimated, saveHomeFeeds, saveNoteTranslation, saveNWC, saveNWCActive, savePrimalProxySettings, saveReadsFeeds, saveSystemDarkMode, saveTheme } from "../lib/localStore";
+import { clearNoteTranslations, defaultNoteTranslationSettings, NoteTranslationSettings } from "../lib/translation";
 import { getDefaultSettings, getHomeSettings, getNWCSettings, getReadsSettings, getSettings, sendSettings, setHomeSettings, setReadsSettings } from "../lib/settings";
 import { APP_ID } from "../App";
 import { useIntl } from "@cookbook/solid-intl";
@@ -49,6 +50,7 @@ export type MobileReleases = {
 
 export type SettingsContextStore = {
   locale: string,
+  noteTranslation: NoteTranslationSettings,
   theme: string,
   themes: PrimalTheme[],
   useSystemTheme: boolean,
@@ -109,11 +111,13 @@ export type SettingsContextStore = {
     setAnimation: (isAnimated: boolean, temp?: boolean) => void,
     getRecomendedBlossomServers: () => void,
     setUseSystemTheme: (v: boolean) => void,
+    setNoteTranslation: (settings: NoteTranslationSettings) => void,
   }
 }
 
 export const initialData = {
   locale: 'en-us',
+  noteTranslation: defaultNoteTranslationSettings(),
   theme: 'sunrise',
   themes,
   useSystemTheme: false,
@@ -150,6 +154,12 @@ export const SettingsProvider = (props: { children: ContextChildren }) => {
   const intl = useIntl();
 
 // ACTIONS --------------------------------------
+
+  const setNoteTranslation = (settings: NoteTranslationSettings) => {
+    saveNoteTranslation(accountStore.publicKey, settings);
+    updateStore('noteTranslation', () => ({ ...settings }));
+    clearNoteTranslations();
+  };
 
   const isLightTheme = (): boolean => {
     return ['sunrise', 'ice'].includes(store.theme);
@@ -1035,6 +1045,11 @@ export const SettingsProvider = (props: { children: ContextChildren }) => {
 
 // EFFECTS --------------------------------------
 
+  createEffect(on(() => accountStore.publicKey, (pubkey) => {
+    clearNoteTranslations();
+    updateStore('noteTranslation', () => readNoteTranslation(pubkey));
+  }));
+
   onMount(() => {
     const forced = localStorage.getItem('forceTheme');
 
@@ -1135,6 +1150,7 @@ export const SettingsProvider = (props: { children: ContextChildren }) => {
 
       getRecomendedBlossomServers,
       setUseSystemTheme,
+      setNoteTranslation,
     },
   });
 

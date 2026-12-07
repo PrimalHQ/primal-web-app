@@ -1782,6 +1782,94 @@ export const eventQueue = {
   },
 }
 
+export const noteTranslation = {
+  title: {
+    id: 'noteTranslation.title',
+    defaultMessage: 'Note translation',
+    description: 'Title of note translation preferences',
+  },
+  privacy: {
+    id: 'noteTranslation.privacy',
+    defaultMessage: 'Notes use installed browser translation models first, without sending text to a service. Optionally configure your own or a trusted keyless LibreTranslate service for browsers or language pairs without local support. That service receives prose only after clicking Translate and sees your IP address. Links, Nostr references and payment tokens stay in your browser. Preferences are saved only in this browser. Leave the URL empty for on-device translation only.',
+    description: 'Explains the optional translation service and its privacy implications',
+  },
+  onDeviceSupported: {
+    id: 'noteTranslation.onDeviceSupported',
+    defaultMessage: 'Your browser exposes on-device translation. Installed models and supported language pairs are checked when you click Translate; a service URL is optional.',
+    description: 'Browser API presence, without promising model availability',
+  },
+  onDeviceUnsupported: {
+    id: 'noteTranslation.onDeviceUnsupported',
+    defaultMessage: 'This browser does not expose both on-device language detection and translation. Configure an optional service to translate notes here.',
+    description: 'Explains the fallback for browsers without local APIs',
+  },
+  endpoint: {
+    id: 'noteTranslation.endpoint',
+    defaultMessage: 'LibreTranslate fallback URL (optional)',
+    description: 'Label for a user-selected LibreTranslate endpoint',
+  },
+  targetLanguage: {
+    id: 'noteTranslation.targetLanguage',
+    defaultMessage: 'Translate notes into',
+    description: 'Label for the preferred note translation language',
+  },
+  languageHelp: {
+    id: 'noteTranslation.languageHelp',
+    defaultMessage: 'Target language code, e.g. en (English), es (Spanish), fr (French), zh (Simplified Chinese) or zt (Traditional Chinese). Availability depends on your browser or fallback service. Defaults to your browser language.',
+    description: 'Help for choosing a translation target language code',
+  },
+  save: {
+    id: 'noteTranslation.save',
+    defaultMessage: 'Save translation preferences',
+    description: 'Button to save local translation preferences',
+  },
+  saved: {
+    id: 'noteTranslation.saved',
+    defaultMessage: 'Translation preferences saved.',
+    description: 'Confirmation after saving translation preferences',
+  },
+  invalidSettings: {
+    id: 'noteTranslation.invalidSettings',
+    defaultMessage: 'Enter a two- or three-letter language code. An optional service URL must use HTTPS (HTTP is allowed on localhost).',
+    description: 'Validation error for local translation preferences',
+  },
+  translate: {
+    id: 'noteTranslation.translate',
+    defaultMessage: 'Translate',
+    description: 'Action below a note to translate its text',
+  },
+  configure: {
+    id: 'noteTranslation.configure',
+    defaultMessage: 'Translation settings',
+    description: 'Link to configure note translation',
+  },
+  loading: {
+    id: 'noteTranslation.loading',
+    defaultMessage: 'Translating…',
+    description: 'Loading state while translating a note',
+  },
+  showOriginal: {
+    id: 'noteTranslation.showOriginal',
+    defaultMessage: 'Show original',
+    description: 'Action to return to the original note',
+  },
+  showTranslation: {
+    id: 'noteTranslation.showTranslation',
+    defaultMessage: 'Show translation',
+    description: 'Action to display an already translated note',
+  },
+  sourceLanguage: {
+    id: 'noteTranslation.sourceLanguage',
+    defaultMessage: 'Translated from {language}',
+    description: 'Detected source language of the translated note',
+  },
+  failed: {
+    id: 'noteTranslation.failed',
+    defaultMessage: 'Translation failed. Try again or check your translation settings.',
+    description: 'Error when the translation service is unavailable or returns invalid data',
+  },
+};
+
 export const settings = {
   index: {
     title: {
