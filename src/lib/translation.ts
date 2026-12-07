@@ -26,8 +26,9 @@ export const normalizeTranslationEndpoint = (value: string) => {
     throw new Error('Use an HTTPS LibreTranslate URL, or HTTP on localhost.');
   }
 
-  url.pathname = url.pathname.replace(/\/+$/, '');
-  if (!url.pathname.endsWith('/translate')) url.pathname += '/translate';
+  let pathname = url.pathname.replace(/\/+$/, '');
+  if (!pathname.endsWith('/translate')) pathname += '/translate';
+  url.pathname = pathname;
   return url.href;
 };
 
