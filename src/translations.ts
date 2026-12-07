@@ -1790,12 +1790,22 @@ export const noteTranslation = {
   },
   privacy: {
     id: 'noteTranslation.privacy',
-    defaultMessage: 'Use your own or a trusted LibreTranslate service that works without an API key. Only clicking Translate sends note text to this service; it will also see your IP address. Links, Nostr references and payment tokens stay in your browser. Preferences are saved only in this browser. Clear the service URL to disable translation.',
+    defaultMessage: 'Notes use installed browser translation models first, without sending text to a service. Optionally configure your own or a trusted keyless LibreTranslate service for browsers or language pairs without local support. That service receives prose only after clicking Translate and sees your IP address. Links, Nostr references and payment tokens stay in your browser. Preferences are saved only in this browser. Leave the URL empty for on-device translation only.',
     description: 'Explains the optional translation service and its privacy implications',
+  },
+  onDeviceSupported: {
+    id: 'noteTranslation.onDeviceSupported',
+    defaultMessage: 'Your browser exposes on-device translation. Installed models and supported language pairs are checked when you click Translate; a service URL is optional.',
+    description: 'Browser API presence, without promising model availability',
+  },
+  onDeviceUnsupported: {
+    id: 'noteTranslation.onDeviceUnsupported',
+    defaultMessage: 'This browser does not expose both on-device language detection and translation. Configure an optional service to translate notes here.',
+    description: 'Explains the fallback for browsers without local APIs',
   },
   endpoint: {
     id: 'noteTranslation.endpoint',
-    defaultMessage: 'LibreTranslate service URL',
+    defaultMessage: 'LibreTranslate fallback URL (optional)',
     description: 'Label for a user-selected LibreTranslate endpoint',
   },
   targetLanguage: {
@@ -1805,7 +1815,7 @@ export const noteTranslation = {
   },
   languageHelp: {
     id: 'noteTranslation.languageHelp',
-    defaultMessage: 'Language code supported by your service, e.g. en (English), es (Spanish), fr (French), zh (Simplified Chinese) or zt (Traditional Chinese). Defaults to your browser language.',
+    defaultMessage: 'Target language code, e.g. en (English), es (Spanish), fr (French), zh (Simplified Chinese) or zt (Traditional Chinese). Availability depends on your browser or fallback service. Defaults to your browser language.',
     description: 'Help for choosing a translation target language code',
   },
   save: {
@@ -1820,7 +1830,7 @@ export const noteTranslation = {
   },
   invalidSettings: {
     id: 'noteTranslation.invalidSettings',
-    defaultMessage: 'Enter an HTTPS service URL (HTTP is allowed on localhost) and a two- or three-letter language code.',
+    defaultMessage: 'Enter a two- or three-letter language code. An optional service URL must use HTTPS (HTTP is allowed on localhost).',
     description: 'Validation error for local translation preferences',
   },
   translate: {

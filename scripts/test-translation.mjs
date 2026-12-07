@@ -10,14 +10,167 @@ const { outputText, diagnostics } = ts.transpileModule(source, {
   reportDiagnostics: true,
 });
 assert.equal(diagnostics.length, 0);
-const { translateNote, hasTranslatableText, normalizeTranslationEndpoint, defaultNoteTranslationSettings, clearNoteTranslations } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
+const { translateNote, hasTranslatableText, normalizeTranslationEndpoint, defaultNoteTranslationSettings, clearNoteTranslations, supportsOnDeviceTranslation } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
 const settings = { endpoint: 'https://translate.example.org', targetLanguage: 'es' };
 const originalFetch = globalThis.fetch;
+const originalSelf = Object.getOwnPropertyDescriptor(globalThis, 'self');
 const signal = () => new AbortController().signal;
 const json = value => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
 
-beforeEach(() => clearNoteTranslations());
-afterEach(() => { globalThis.fetch = originalFetch; });
+const mockOnDevice = (options = {}) => {
+  const calls = { detected: [], translated: [], pairs: [], detectorDestroyed: 0, translatorDestroyed: 0 };
+  Object.defineProperty(globalThis, 'self', { configurable: true, value: {
+    LanguageDetector: {
+      availability: async () => options.detectorAvailability || 'available',
+      create: async ({ signal: requestSignal }) => {
+        requestSignal.throwIfAborted();
+        return {
+          detect: async (text, { signal: detectionSignal }) => {
+            detectionSignal.throwIfAborted();
+            calls.detected.push(text);
+            return [{ detectedLanguage: options.sourceLanguage || 'en' }];
+          },
+          destroy: () => calls.detectorDestroyed++,
+        };
+      },
+    },
+    Translator: {
+      availability: async pair => {
+        calls.pairs.push(pair);
+        return options.translatorAvailability || 'available';
+      },
+      create: async ({ signal: requestSignal }) => {
+        requestSignal.throwIfAborted();
+        return {
+          translate: async (text, { signal: translationSignal }) => {
+            translationSignal.throwIfAborted();
+            calls.translated.push(text);
+            return options.translate ? options.translate(text, translationSignal) : text.replaceAll('Hello', 'Hola').replaceAll('good morning', 'buenos días');
+          },
+          destroy: () => calls.translatorDestroyed++,
+        };
+      },
+    },
+  } });
+  return calls;
+};
+
+beforeEach(() => {
+  clearNoteTranslations();
+  Object.defineProperty(globalThis, 'self', { configurable: true, value: {} });
+});
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  if (originalSelf) Object.defineProperty(globalThis, 'self', originalSelf);
+  else delete globalThis.self;
+});
+
+test('detects browser APIs without assuming model availability', () => {
+  assert.equal(supportsOnDeviceTranslation(), false);
+  mockOnDevice();
+  assert.equal(supportsOnDeviceTranslation(), true);
+  delete self.LanguageDetector;
+  assert.equal(supportsOnDeviceTranslation(), false);
+});
+
+test('uses installed on-device models without any configured endpoint or network request', async () => {
+  const calls = mockOnDevice();
+  globalThis.fetch = () => assert.fail('On-device translation must not use fetch');
+  assert.deepEqual(await translateNote('Hello @alice good morning', { ...settings, endpoint: '' }, signal()), {
+    text: 'Hola @alice buenos días', sourceLanguage: 'en',
+  });
+  assert.deepEqual(calls.detected, ['Hello\ngood morning']);
+  assert.deepEqual(calls.translated, ['Hello', 'good morning']);
+  assert.deepEqual(calls.pairs, [{ sourceLanguage: 'en', targetLanguage: 'es' }]);
+  assert.equal(calls.detectorDestroyed, 1);
+  assert.equal(calls.translatorDestroyed, 1);
+});
+
+test('prefers on-device translation even when a fallback URL is configured', async () => {
+  const calls = mockOnDevice();
+  globalThis.fetch = () => assert.fail('Configured fallback must not override local translation');
+  assert.equal((await translateNote('Hello', settings, signal())).text, 'Hola');
+  assert.deepEqual(calls.translated, ['Hello']);
+  await translateNote('Hello', { ...settings, endpoint: '' }, signal());
+  assert.deepEqual(calls.translated, ['Hello'], 'local result should be cached independently of fallback URL');
+});
+
+test('protects URLs, Nostr identifiers, email, hashtags, emoji and payment tokens on-device', async () => {
+  const calls = mockOnDevice();
+  globalThis.fetch = () => assert.fail('Unexpected network request');
+  const tokens = ['https://example.org', 'nostr:npub1abcdef', 'npub1abcdef', 'alice@example.org', '#nostr', ':sats:', 'lnbc100n1abc', 'bc1qabcdef', 'cashuAeyJ0b2tlbnMiOiJmaXh0dXJlIn0'];
+  const text = `Hello ${tokens.join(' good morning ')} good morning`;
+  const result = await translateNote(text, settings, signal());
+  assert.equal(result.text, text.replaceAll('Hello', 'Hola').replaceAll('good morning', 'buenos días'));
+  for (const token of tokens) {
+    assert.ok(calls.translated.every(part => !part.includes(token)));
+    assert.ok(calls.detected.every(part => !part.includes(token)));
+  }
+});
+
+test('maps Traditional Chinese to a browser language tag', async () => {
+  const calls = mockOnDevice({ translate: () => '你好' });
+  globalThis.fetch = () => assert.fail('Unexpected network request');
+  assert.equal((await translateNote('Hello', { ...settings, targetLanguage: 'zt', endpoint: '' }, signal())).text, '你好');
+  assert.deepEqual(calls.pairs, [{ sourceLanguage: 'en', targetLanguage: 'zh-Hant' }]);
+});
+
+test('returns an already-matching language without creating a translator or using the network', async () => {
+  const calls = mockOnDevice({ sourceLanguage: 'es' });
+  globalThis.fetch = () => assert.fail('Unexpected network request');
+  assert.deepEqual(await translateNote('Hola @alice', { ...settings, endpoint: '' }, signal()), { text: 'Hola @alice', sourceLanguage: 'es' });
+  assert.deepEqual(calls.pairs, []);
+  assert.equal(calls.detectorDestroyed, 1);
+  assert.equal(calls.translatorDestroyed, 0);
+});
+
+test('falls back only when local detector models or the language pair are not ready', async () => {
+  for (const options of [
+    { detectorAvailability: 'unavailable' },
+    { detectorAvailability: 'downloadable' },
+    { translatorAvailability: 'unavailable' },
+    { translatorAvailability: 'downloading' },
+    { sourceLanguage: 'und' },
+  ]) {
+    clearNoteTranslations();
+    const calls = mockOnDevice(options);
+    let requests = 0;
+    globalThis.fetch = async () => { requests++; return json({ translatedText: 'Hola' }); };
+    assert.equal((await translateNote('Hello', settings, signal())).text, 'Hola');
+    assert.equal(requests, 1);
+    assert.deepEqual(calls.translated, []);
+    assert.equal(calls.translatorDestroyed, 0);
+  }
+});
+
+test('missing local models with no fallback sends nothing and reports the need for settings', async () => {
+  mockOnDevice({ translatorAvailability: 'downloadable' });
+  globalThis.fetch = () => assert.fail('No provider is configured');
+  await assert.rejects(translateNote('Hello', { ...settings, endpoint: '' }, signal()), /On-device translation is unavailable/);
+});
+
+test('a local translation failure releases resources without silently sending text to the fallback', async () => {
+  const calls = mockOnDevice({ translate: () => { throw new Error('Local model failed'); } });
+  globalThis.fetch = () => assert.fail('Local errors must not silently send note text to a provider');
+  await assert.rejects(translateNote('Hello', settings, signal()), /Local model failed/);
+  assert.equal(calls.detectorDestroyed, 1);
+  assert.equal(calls.translatorDestroyed, 1);
+});
+
+test('on-device cancellation releases resources without a fallback request or stale cache', { timeout: 2_000 }, async () => {
+  const controller = new AbortController();
+  const calls = mockOnDevice({ translate: (_, translationSignal) => {
+    controller.abort();
+    translationSignal.throwIfAborted();
+  } });
+  globalThis.fetch = () => assert.fail('Aborting must not call the fallback');
+  await assert.rejects(translateNote('Hello', settings, controller.signal), { name: 'AbortError' });
+  assert.equal(calls.detectorDestroyed, 1);
+  assert.equal(calls.translatorDestroyed, 1);
+  const retry = mockOnDevice();
+  assert.equal((await translateNote('Hello', settings, signal())).text, 'Hola');
+  assert.deepEqual(retry.translated, ['Hello']);
+});
 
 test('default preferences choose no provider and use the browser language', () => {
   const defaults = defaultNoteTranslationSettings();

@@ -8,8 +8,37 @@ export type NoteTranslation = {
   sourceLanguage?: string,
 };
 
-// No public instance is selected on the user's behalf. LibreTranslate can be
-// self-hosted without API keys; deployments may also choose a trusted instance.
+type ModelAvailability = 'available' | 'downloadable' | 'downloading' | 'unavailable' | null;
+type LanguagePair = { sourceLanguage: string, targetLanguage: string };
+type LocalTranslator = {
+  translate: (text: string, options: { signal: AbortSignal }) => Promise<string>,
+  destroy: () => void,
+};
+type LocalLanguageDetector = {
+  detect: (text: string, options: { signal: AbortSignal }) => Promise<{ detectedLanguage: string }[]>,
+  destroy: () => void,
+};
+type TranslationAPIs = {
+  Translator?: {
+    availability: (options: LanguagePair) => Promise<ModelAvailability>,
+    create: (options: LanguagePair & { signal: AbortSignal }) => Promise<LocalTranslator>,
+  },
+  LanguageDetector?: {
+    availability: () => Promise<ModelAvailability>,
+    create: (options: { signal: AbortSignal }) => Promise<LocalLanguageDetector>,
+  },
+};
+
+const browserTranslationAPIs = (): TranslationAPIs => typeof self === 'undefined' ? {} : self as typeof self & TranslationAPIs;
+
+export const supportsOnDeviceTranslation = () => {
+  const { Translator, LanguageDetector } = browserTranslationAPIs();
+  return typeof Translator?.availability === 'function' && typeof Translator.create === 'function' &&
+    typeof LanguageDetector?.availability === 'function' && typeof LanguageDetector.create === 'function';
+};
+
+// Prefer installed browser models. No public instance is selected on the user's
+// behalf; an optional keyless LibreTranslate instance can be self-hosted.
 export const defaultNoteTranslationSettings = (): NoteTranslationSettings => {
   const language = typeof navigator === 'undefined' ? 'en' : navigator.language;
   const targetLanguage = /^zh-(TW|HK|Hant)/i.test(language) ? 'zt' : language.split('-')[0].toLowerCase();
@@ -26,9 +55,8 @@ export const normalizeTranslationEndpoint = (value: string) => {
     throw new Error('Use an HTTPS LibreTranslate URL, or HTTP on localhost.');
   }
 
-  let pathname = url.pathname.replace(/\/+$/, '');
-  if (!pathname.endsWith('/translate')) pathname += '/translate';
-  url.pathname = pathname;
+  const path = url.pathname.replace(/\/+$/, '');
+  url.pathname = path.endsWith('/translate') ? path : `${path}/translate`;
   return url.href;
 };
 
@@ -44,24 +72,64 @@ const maxTextLength = 20_000;
 
 export const clearNoteTranslations = () => translations.clear();
 
+const cachedTranslation = (key: string) => {
+  const cached = translations.get(key);
+  if (cached) {
+    translations.delete(key);
+    translations.set(key, cached);
+  }
+  return cached;
+};
+
+const translateOnDevice = async (queries: string[], target: string, signal: AbortSignal) => {
+  if (!supportsOnDeviceTranslation()) return;
+  const { Translator, LanguageDetector } = browserTranslationAPIs();
+
+  // Only use installed models: checking availability does not download models
+  // and no note text is sent over the network to detect its language.
+  if (await LanguageDetector!.availability() !== 'available') return;
+  signal.throwIfAborted();
+  let detector: LocalLanguageDetector | undefined;
+  let translator: LocalTranslator | undefined;
+  try {
+    detector = await LanguageDetector!.create({ signal });
+    const [detected] = await detector.detect(queries.join('\n'), { signal });
+    signal.throwIfAborted();
+    const sourceLanguage = detected?.detectedLanguage;
+    if (!sourceLanguage || sourceLanguage === 'und' || !/^[a-z]{2,3}(?:-[a-z]{2,4})?$/i.test(sourceLanguage)) return;
+
+    const targetLanguage = target === 'zt' ? 'zh-Hant' : target === 'zh' ? 'zh-Hans' : target;
+    if (sourceLanguage.toLowerCase() === targetLanguage.toLowerCase()) {
+      return { translated: queries, sourceLanguage };
+    }
+    const languages = { sourceLanguage, targetLanguage };
+    if (await Translator!.availability(languages) !== 'available') return;
+    signal.throwIfAborted();
+    translator = await Translator!.create({ ...languages, signal });
+    const translated: string[] = [];
+    for (const query of queries) {
+      signal.throwIfAborted();
+      translated.push(await translator.translate(query, { signal }));
+    }
+    return { translated, sourceLanguage };
+  } finally {
+    translator?.destroy();
+    detector?.destroy();
+  }
+};
+
 export const translateNote = async (text: string, settings: NoteTranslationSettings, signal: AbortSignal): Promise<NoteTranslation> => {
-  const endpoint = normalizeTranslationEndpoint(settings.endpoint);
   const target = settings.targetLanguage.trim().toLowerCase();
-  if (!endpoint || !/^[a-z]{2,3}$/.test(target)) throw new Error('Translation settings are incomplete.');
+  if (!/^[a-z]{2,3}$/.test(target)) throw new Error('Translation settings are incomplete.');
   if (text.length > maxTextLength) throw new Error('This note exceeds the translation limit.');
   signal.throwIfAborted();
 
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   const contentHash = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
-  const key = JSON.stringify([endpoint, target, contentHash]);
+  const localKey = JSON.stringify(['on-device', target, contentHash]);
   signal.throwIfAborted();
-
-  const cached = translations.get(key);
-  if (cached) {
-    translations.delete(key);
-    translations.set(key, cached);
-    return cached;
-  }
+  const localCache = cachedTranslation(localKey);
+  if (localCache) return localCache;
 
   const queries: string[] = [];
   const parts = text.split(protectedContent).map((part, index) => {
@@ -84,36 +152,53 @@ export const translateNote = async (text: string, settings: NoteTranslationSetti
   const timeout = setTimeout(abort, 15_000);
 
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        q: queries.length === 1 ? queries[0] : queries,
-        source: 'auto',
-        target,
-        format: 'text',
-      }),
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      cache: 'no-store',
-      redirect: 'error',
-      signal: controller.signal,
-    });
+    const local = await translateOnDevice(queries, target, controller.signal);
+    controller.signal.throwIfAborted();
+    let translated: unknown[];
+    let sourceLanguage: unknown;
+    let key = localKey;
 
-    if (!response.ok) throw new Error('The translation service is unavailable.');
-    const data = await response.json();
-    const translated = Array.isArray(data?.translatedText) ? data.translatedText : [data?.translatedText];
+    if (local) {
+      ({ translated, sourceLanguage } = local);
+    } else {
+      const endpoint = normalizeTranslationEndpoint(settings.endpoint);
+      if (!endpoint) throw new Error('On-device translation is unavailable. Configure an optional translation service.');
+      key = JSON.stringify([endpoint, target, contentHash]);
+      const cached = cachedTranslation(key);
+      if (cached) return cached;
 
-    if (data?.error || translated.length !== queries.length || translated.some((value: unknown) => typeof value !== 'string' || !value.trim()) || translated.join('').length > maxTextLength * 4) {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          q: queries.length === 1 ? queries[0] : queries,
+          source: 'auto',
+          target,
+          format: 'text',
+        }),
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        cache: 'no-store',
+        redirect: 'error',
+        signal: controller.signal,
+      });
+
+      if (!response.ok) throw new Error('The translation service is unavailable.');
+      const data = await response.json();
+      if (data?.error) throw new Error('The translation service returned an error.');
+      translated = Array.isArray(data?.translatedText) ? data.translatedText : [data?.translatedText];
+      const detected = Array.isArray(data?.detectedLanguage) ? data.detectedLanguage[0] : data?.detectedLanguage;
+      sourceLanguage = detected?.language;
+    }
+
+    if (translated.length !== queries.length || translated.some(value => typeof value !== 'string' || !value.trim()) || translated.join('').length > maxTextLength * 4) {
       throw new Error('The translation service returned an invalid response.');
     }
     signal.throwIfAborted();
     controller.signal.throwIfAborted();
-
-    const detected = Array.isArray(data.detectedLanguage) ? data.detectedLanguage[0] : data.detectedLanguage;
     const result: NoteTranslation = {
       text: parts.map(part => part.queryIndex === undefined ? part.text : `${part.before}${translated[part.queryIndex]}${part.after}`).join(''),
-      sourceLanguage: typeof detected?.language === 'string' && /^[a-z]{2,3}(?:-[a-z]{2,4})?$/i.test(detected.language) ? detected.language : undefined,
+      sourceLanguage: typeof sourceLanguage === 'string' && /^[a-z]{2,3}(?:-[a-z]{2,4})?$/i.test(sourceLanguage) ? sourceLanguage : undefined,
     };
 
     if (translations.size >= cacheLimit) translations.delete(translations.keys().next().value!);

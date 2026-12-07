@@ -1,7 +1,7 @@
 import { useIntl } from '@cookbook/solid-intl';
 import { batch, Component, createEffect, createSignal, on, onCleanup, Show } from 'solid-js';
 import { useSettingsContext } from '../../contexts/SettingsContext';
-import { hasTranslatableText, NoteTranslation, translateNote } from '../../lib/translation';
+import { hasTranslatableText, NoteTranslation, supportsOnDeviceTranslation, translateNote } from '../../lib/translation';
 import { noteTranslation as t } from '../../translations';
 import ParsedNote, { ParsedNoteProps } from '../ParsedNote/ParsedNote';
 import styles from './TranslatableNote.module.scss';
@@ -35,7 +35,7 @@ const TranslatableNote: Component<ParsedNoteProps> = (props) => {
   onCleanup(() => request?.abort());
 
   const toggleTranslation = async () => {
-    if (loading() || !settings?.noteTranslation.endpoint) return;
+    if (loading() || !settings) return;
     if (translation()) {
       setShowTranslation(value => !value);
       return;
@@ -73,7 +73,7 @@ const TranslatableNote: Component<ParsedNoteProps> = (props) => {
       <Show when={hasTranslatableText(props.note.content)}>
         <div class={styles.translation} onClick={event => event.stopPropagation()} aria-busy={loading()}>
           <Show
-            when={settings?.noteTranslation.endpoint}
+            when={supportsOnDeviceTranslation() || settings?.noteTranslation.endpoint}
             fallback={
               <a href="/settings/appearance" title={intl.formatMessage(t.configure)}>
                 {intl.formatMessage(t.translate)}

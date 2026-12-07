@@ -4,7 +4,7 @@ import styles from './Settings.module.scss';
 import ThemeChooser from '../../components/ThemeChooser/ThemeChooser';
 import { useIntl } from '@cookbook/solid-intl';
 import { settings as t, noteTranslation as tTranslation } from '../../translations';
-import { normalizeTranslationEndpoint } from '../../lib/translation';
+import { normalizeTranslationEndpoint, supportsOnDeviceTranslation } from '../../lib/translation';
 import ButtonPrimary from '../../components/Buttons/ButtonPrimary';
 import PageCaption from '../../components/PageCaption/PageCaption';
 import { A } from '@solidjs/router';
@@ -80,6 +80,9 @@ const Appearance: Component = () => {
       <form class={`${styles.settingsContent} ${styles.translationSettings}`} onSubmit={saveTranslation}>
         <div class={styles.bigCaption}>{intl.formatMessage(tTranslation.title)}</div>
         <p class={styles.settingsDescription}>{intl.formatMessage(tTranslation.privacy)}</p>
+        <p class={styles.settingsDescription}>
+          {intl.formatMessage(supportsOnDeviceTranslation() ? tTranslation.onDeviceSupported : tTranslation.onDeviceUnsupported)}
+        </p>
         <label for="translation_endpoint">{intl.formatMessage(tTranslation.endpoint)}</label>
         <input
           id="translation_endpoint"

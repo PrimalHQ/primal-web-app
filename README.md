@@ -111,23 +111,32 @@ The caching service and the upload server urls can be configured with the follow
 
 ### Note translation
 
-In **Settings → Appearance → Note translation**, choose the target language and a
-LibreTranslate-compatible service URL (either its base URL or `/translate` URL).
-Use a trusted [keyless instance](https://docs.libretranslate.com/community/mirrors/)
+In **Settings → Appearance → Note translation**, choose the target language. Notes
+prefer the browser's [Language Detector and Translator APIs](https://developer.chrome.com/docs/ai/translator-api)
+when both APIs and the language-pair models are already available. Detection and
+translation stay on-device, with no network requests or model downloads initiated
+by the app. This currently requires a supporting browser in a secure context;
+API presence alone does not guarantee that models or every language pair are ready.
+
+Optionally configure a LibreTranslate-compatible service URL (either its base URL
+or `/translate` URL) as a fallback when local APIs/models or the language pair are
+unavailable. Use a trusted [keyless instance](https://docs.libretranslate.com/community/mirrors/)
 or [self-host LibreTranslate](https://docs.libretranslate.com/guides/installation/)
 without API keys, for example `libretranslate --host 127.0.0.1 --load-only en,es,fr`
 at `http://localhost:5000`. Other hosts must use HTTPS and permit browser requests
-with CORS. This client deliberately has no default provider or paid-key setup.
+with CORS. This client deliberately has no default external provider or paid-key setup.
 
 Preferences are saved locally per account, including a separate anonymous setting;
 the target defaults to the browser language. Click **Translate** below an individual
 note to translate it inline, then **Show original** to switch back. Loading and
-retryable errors are displayed below that note. Without a configured service,
-**Translate** opens the preferences. Clear the service URL to disable requests.
+retryable errors are displayed below that note. Without local API support or a
+configured service, **Translate** opens the preferences. Leave the service URL
+empty for on-device-only translation. A local translation error keeps the original
+note visible; it does not silently retry with the external service.
 
-Requests happen only on a click and send prose to the selected service, which can
-see the reader's IP address. URLs, Nostr references, mentions, hashtags, emoji
-shortcodes and payment tokens are kept locally and restored verbatim. No account
+Only the fallback sends prose to the selected service, which can see the reader's
+IP address. URLs, Nostr references, mentions, hashtags, emoji shortcodes and payment
+tokens are kept locally and restored verbatim on both translation paths. No account
 information, cookies or referrer are sent. Translations use the existing escaped
 note renderer and a bounded in-memory cache; note text is not saved to storage.
 The service boundary is `src/lib/translation.ts`.
