@@ -1782,6 +1782,84 @@ export const eventQueue = {
   },
 }
 
+export const noteTranslation = {
+  title: {
+    id: 'noteTranslation.title',
+    defaultMessage: 'Note translation',
+    description: 'Title of note translation preferences',
+  },
+  privacy: {
+    id: 'noteTranslation.privacy',
+    defaultMessage: 'Use your own or a trusted LibreTranslate service that works without an API key. Only clicking Translate sends note text to this service; it will also see your IP address. Links, Nostr references and payment tokens stay in your browser. Preferences are saved only in this browser. Clear the service URL to disable translation.',
+    description: 'Explains the optional translation service and its privacy implications',
+  },
+  endpoint: {
+    id: 'noteTranslation.endpoint',
+    defaultMessage: 'LibreTranslate service URL',
+    description: 'Label for a user-selected LibreTranslate endpoint',
+  },
+  targetLanguage: {
+    id: 'noteTranslation.targetLanguage',
+    defaultMessage: 'Translate notes into',
+    description: 'Label for the preferred note translation language',
+  },
+  languageHelp: {
+    id: 'noteTranslation.languageHelp',
+    defaultMessage: 'Language code supported by your service, e.g. en (English), es (Spanish), fr (French), zh (Simplified Chinese) or zt (Traditional Chinese). Defaults to your browser language.',
+    description: 'Help for choosing a translation target language code',
+  },
+  save: {
+    id: 'noteTranslation.save',
+    defaultMessage: 'Save translation preferences',
+    description: 'Button to save local translation preferences',
+  },
+  saved: {
+    id: 'noteTranslation.saved',
+    defaultMessage: 'Translation preferences saved.',
+    description: 'Confirmation after saving translation preferences',
+  },
+  invalidSettings: {
+    id: 'noteTranslation.invalidSettings',
+    defaultMessage: 'Enter an HTTPS service URL (HTTP is allowed on localhost) and a two- or three-letter language code.',
+    description: 'Validation error for local translation preferences',
+  },
+  translate: {
+    id: 'noteTranslation.translate',
+    defaultMessage: 'Translate',
+    description: 'Action below a note to translate its text',
+  },
+  configure: {
+    id: 'noteTranslation.configure',
+    defaultMessage: 'Translation settings',
+    description: 'Link to configure note translation',
+  },
+  loading: {
+    id: 'noteTranslation.loading',
+    defaultMessage: 'Translating…',
+    description: 'Loading state while translating a note',
+  },
+  showOriginal: {
+    id: 'noteTranslation.showOriginal',
+    defaultMessage: 'Show original',
+    description: 'Action to return to the original note',
+  },
+  showTranslation: {
+    id: 'noteTranslation.showTranslation',
+    defaultMessage: 'Show translation',
+    description: 'Action to display an already translated note',
+  },
+  sourceLanguage: {
+    id: 'noteTranslation.sourceLanguage',
+    defaultMessage: 'Translated from {language}',
+    description: 'Detected source language of the translated note',
+  },
+  failed: {
+    id: 'noteTranslation.failed',
+    defaultMessage: 'Translation failed. Try again or check your translation settings.',
+    description: 'Error when the translation service is unavailable or returns invalid data',
+  },
+};
+
 export const settings = {
   index: {
     title: {

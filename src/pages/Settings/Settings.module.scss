@@ -1,3 +1,23 @@
+.translationSettings {
+  margin-top: 28px;
+
+  label {
+    margin-top: 16px;
+    color: var(--text-secondary);
+    font-size: 16px;
+  }
+
+  input {
+    margin-top: 8px;
+    background: var(--background-input);
+    color: var(--text-primary);
+  }
+
+  button {
+    margin-top: 20px;
+  }
+}
+
 .settingsContainer {
   background-color: var(--background-card);
   min-height: 100vh;

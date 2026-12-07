@@ -1,0 +1,36 @@
+.translation {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 8px;
+  color: var(--text-tertiary);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+
+  button, a {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent-links);
+    font: inherit;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  button:disabled {
+    color: var(--text-tertiary);
+    cursor: wait;
+  }
+
+  .error {
+    flex-basis: 100%;
+    color: var(--warning-color);
+  }
+}

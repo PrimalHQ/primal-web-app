@@ -4,6 +4,24 @@ import { convertToUser, userName } from "../stores/profile";
 import { EmojiOption, MembershipStatus, NostrRelays, NostrRelaySignedEvent, NostrStats, PrimalArticleFeed, PrimalDVM, PrimalFeed, PrimalUser, SelectionOption, SenderMessageCount, UserRelation, UserStats } from "../types/primal";
 import { LegendCustomizationConfig } from "./premium";
 import { StreamingData } from "./streaming";
+import { defaultNoteTranslationSettings, normalizeTranslationEndpoint, NoteTranslationSettings } from "./translation";
+
+export const saveNoteTranslation = (pubkey: string | undefined, settings: NoteTranslationSettings) => {
+  localStorage.setItem(`translation_${storageName(pubkey)}`, JSON.stringify(settings));
+};
+
+export const readNoteTranslation = (pubkey: string | undefined): NoteTranslationSettings => {
+  const defaults = defaultNoteTranslationSettings();
+  try {
+    const saved = JSON.parse(localStorage.getItem(`translation_${storageName(pubkey)}`) || '{}');
+    return {
+      endpoint: typeof saved.endpoint === 'string' ? normalizeTranslationEndpoint(saved.endpoint) : '',
+      targetLanguage: typeof saved.targetLanguage === 'string' && /^[a-z]{2,3}$/.test(saved.targetLanguage) ? saved.targetLanguage : defaults.targetLanguage,
+    };
+  } catch {
+    return defaults;
+  }
+};
 
 export type LocalStore = {
   following: string[],
