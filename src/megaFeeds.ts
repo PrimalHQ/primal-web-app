@@ -1,3 +1,4 @@
+import { isHexId } from './lib/url';
 import { Kind } from "./constants";
 import { getArticleThread, getMegaFeed, getMultiFeed, getMultiThread } from "./lib/feed";
 import { parseLinkPreviews, PollVote, setLinkPreviews } from "./lib/notes";
@@ -813,12 +814,20 @@ export const updateFeedPage = (page: MegaFeedPage, content: NostrEventContent) =
     let eventId = (zapInfo.tags.find((t: string[]) => t[0] === 'a') || [])[1];
 
     if (eventId && eventId.includes(':')) {
-      const [kind, pubkey, identifier] = eventId.split(':');
+      try {
+        const [kind, pubkey, identifier] = eventId.split(':');
 
-      eventId = nip19.naddrEncode({ kind, pubkey, identifier })
+        eventId = nip19.naddrEncode({ kind, pubkey, identifier })
+      } catch (e) {
+        // Malformed coordinate (e.g. a pubkey that is not hex): ignore this zap.
+        return;
+      }
     } else {
       eventId = (zapInfo.tags.find((t: string[]) => t[0] === 'e') || [])[1];
     }
+
+    // Tag values are arbitrary strings: a key like __proto__ would break the lookups below.
+    if (!isHexId(eventId) && !`${eventId || ''}`.startsWith('naddr1')) return;
 
     // Ignore vote zaps when storing top zaps
     if (zapInfo.tags.find(t => t[0] === 'poll_option')) return;

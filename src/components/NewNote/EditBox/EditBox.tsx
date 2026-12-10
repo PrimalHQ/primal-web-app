@@ -1,3 +1,4 @@
+import { isHexId } from '../../../lib/url';
 import { useIntl } from "@cookbook/solid-intl";
 import { useLocation } from "@solidjs/router";
 import { nip19 } from "../../../lib/nTools";
@@ -1697,7 +1698,7 @@ const EditBox: Component<{
               client: (content.tags?.find((t: string[]) => t[0] === 'client') || [])[1],
               currentParticipants: parseInt((content.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
               pubkey: content.pubkey,
-              hosts: (content.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
+              hosts: (content.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
               participants: (content.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
             };
 

@@ -1,3 +1,4 @@
+import { isHexId } from '../lib/url';
 import { createStore } from "solid-js/store";
 import { getEvents, getThread } from "../lib/feed";
 import {
@@ -261,6 +262,8 @@ export const ThreadProvider = (props: { children: ContextChildren }) => {
       }
 
       const eventId = (zapInfo.tags.find((t: string[]) => t[0] === 'e') || [])[1];
+      // Tag values are arbitrary strings: a key like __proto__ would break the lookups below.
+      if (!isHexId(eventId)) return;
 
       const zap: TopZap = {
         id: zapInfo.id,

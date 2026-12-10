@@ -1,3 +1,4 @@
+import { isHexId } from '../lib/url';
 import { nip19 } from "nostr-tools";
 import { Kind } from "../constants";
 import { hexToNpub } from "../lib/keys";
@@ -415,7 +416,7 @@ const extractMentionsUnchecked = (page: MegaFeedPage, note: NostrNoteContent, na
         client: (mention.tags?.find((t: string[]) => t[0] === 'client') || [])[1],
         currentParticipants: parseInt((mention.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
         pubkey: mention.pubkey,
-        hosts: (mention.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
+        hosts: (mention.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
         participants: (mention.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
       };
 

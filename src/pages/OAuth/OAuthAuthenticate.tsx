@@ -35,6 +35,7 @@ import {
   SimplePool,
   verifyEvent,
 } from '../../lib/nTools';
+import { safeRedirectUrl } from '../../lib/url';
 import { NostrWindow } from '../../types/primal';
 import { oauth as t } from '../../translations';
 import QrCode from '../../components/QrCode/QrCode';
@@ -189,6 +190,22 @@ const OAuthAuthenticate: Component = () => {
     setView(next);
   };
 
+  // The redirect targets come from the server, ultimately from the client's redirect_uri.
+  // Never navigate to a javascript:/data: URL: it would run in primal.net's origin.
+  const redirectTo = (url: string | undefined) => {
+    const target = safeRedirectUrl(url);
+
+    if (!target) {
+      setFatalError(t.errors.unverifiedClient);
+      setCanRetry(false);
+      setView('error');
+      return;
+    }
+
+    setView('redirecting');
+    window.location.replace(target);
+  };
+
   /* ---- consent check ---- */
 
   const loadConsent = async () => {
@@ -200,8 +217,7 @@ const OAuthAuthenticate: Component = () => {
       const result = await checkConsent(params);
 
       if (result.action === 'redirect') {
-        setView('redirecting');
-        window.location.replace(result.redirectUrl);
+        redirectTo(result.redirectUrl);
         return;
       }
 
@@ -455,8 +471,7 @@ const OAuthAuthenticate: Component = () => {
     }
     try {
       const redirectUrl = await approveConsent(token, params);
-      setView('redirecting');
-      window.location.replace(redirectUrl);
+      redirectTo(redirectUrl);
     } catch (e) {
       if (e instanceof AthosError && e.status === 401) {
         setAccessToken(undefined);
@@ -477,8 +492,7 @@ const OAuthAuthenticate: Component = () => {
   const onDeny = () => {
     const info = consent();
     if (!info) return;
-    setView('redirecting');
-    window.location.replace(info.denyUrl);
+    redirectTo(info.denyUrl);
   };
 
   /* ---- rendering ---- */

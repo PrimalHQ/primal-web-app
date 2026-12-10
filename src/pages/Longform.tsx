@@ -1,3 +1,4 @@
+import { isHexId } from '../lib/url';
 import { A, useNavigate } from "@solidjs/router";
 import { batch, Component, createEffect, createSignal, For, Match, on, Show, Switch } from "solid-js";
 import { createStore } from "solid-js/store";
@@ -625,10 +626,18 @@ const Longform: Component< { naddr: string } > = (props) => {
       let eventId = (zapInfo.tags.find((t: string[]) => t[0] === 'e') || [])[1]
 
       if (coorTag) {
-        const coor = coorTag[1];
-        const [kind, pubkey, identifier] = coor.split(':');
-        eventId = nip19.naddrEncode({ kind, pubkey, identifier})
+        try {
+          const coor = coorTag[1];
+          const [kind, pubkey, identifier] = coor.split(':');
+          eventId = nip19.naddrEncode({ kind, pubkey, identifier})
+        } catch (e) {
+          // Malformed coordinate (e.g. a pubkey that is not hex): ignore this zap.
+          return;
+        }
       }
+
+      // Tag values are arbitrary strings: a key like __proto__ would break the lookups below.
+      if (!isHexId(eventId) && !`${eventId || ''}`.startsWith('naddr1')) return;
 
       const zap: TopZap = {
         id: zapInfo.id,
@@ -919,6 +928,8 @@ const Longform: Component< { naddr: string } > = (props) => {
           }
 
           const eventId = (zapInfo.tags.find((t: string[]) => t[0] === 'e') || [])[1];
+          // Tag values are arbitrary strings: a key like __proto__ would break the lookups below.
+          if (!isHexId(eventId)) return;
 
           const zap: TopZap = {
             id: zapInfo.id,

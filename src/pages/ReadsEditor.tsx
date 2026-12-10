@@ -251,6 +251,10 @@ const ReadsEditor: Component = () => {
       const r = reads[0];
       if(!r) return
 
+      // Only the author's own articles can be edited. Without this, a link to /reads/edit/<naddr>
+      // would load anyone's article (and its attacker-controlled content) into the editor.
+      if (r.msg?.pubkey !== accountStore.publicKey) return;
+
       setIdentifier(() => (r.msg.tags.find(t => t[0] === 'd') || ['d', ''])[1])
 
       setArticle(() => ({

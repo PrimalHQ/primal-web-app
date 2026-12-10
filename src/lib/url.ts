@@ -30,3 +30,48 @@ export const isOnHost = (value: string, ...hosts: string[]): boolean => {
 
 // Where the first http(s):// of a token starts (case insensitive, like urlRegex), or -1.
 export const httpIndex = (token: string): number => token.search(/https?:\/\//i);
+
+// The URL if it is safe to navigate the whole page to, otherwise undefined. Unlike safeUrl this
+// allows custom schemes (OAuth redirect_uri of native apps, e.g. myapp://callback) and only
+// refuses schemes that would run or show attacker content in our origin.
+const unsafeNavigationSchemes = ['javascript:', 'data:', 'vbscript:', 'blob:', 'file:'];
+
+export const safeRedirectUrl = (value: string | undefined): string | undefined => {
+  if (!value) return undefined;
+
+  try {
+    const url = new URL(value);
+
+    return unsafeNavigationSchemes.includes(url.protocol) ? undefined : url.href;
+  } catch {
+    return undefined;
+  }
+};
+
+// The value unchanged unless it is a script URL (javascript:, vbscript:). For hrefs that must keep
+// working with relative, blob: or data: image URLs, e.g. the lightbox links around images.
+export const nonScriptUrl = (value: string | undefined): string | undefined => {
+  if (!value) return undefined;
+
+  try {
+    const url = new URL(value, window.location.href);
+
+    return ['javascript:', 'vbscript:'].includes(url.protocol) ? undefined : value;
+  } catch {
+    return undefined;
+  }
+};
+
+// True for a 64 char lowercase hex string: a Nostr event id or pubkey. Tag values are arbitrary
+// strings even on signed events, so check before using one as an object key or in a path.
+export const isHexId = (value: unknown): value is string =>
+  typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+
+// Escapes text for use inside HTML built as a string (element content or a quoted attribute).
+export const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');

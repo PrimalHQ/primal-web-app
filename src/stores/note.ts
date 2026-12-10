@@ -1,3 +1,4 @@
+import { isHexId } from '../lib/url';
 import { propTraps } from "@solid-primitives/props";
 import { nip19 } from "../lib/nTools";
 import { Kind, mentionRegexNostrless, noteRegex } from "../constants";
@@ -567,7 +568,7 @@ export const convertToNotes: ConvertToNotes = (page, topZaps) => {
             client: (m.tags?.find((t: string[]) => t[0] === 'client') || [])[1],
             currentParticipants: parseInt((m.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
             pubkey: m.pubkey,
-            hosts: (m.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
+            hosts: (m.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
             participants: (m.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
           };
 
@@ -1000,7 +1001,7 @@ export const convertToArticles: ConvertToArticles = (page, topZaps) => {
             client: (m.tags?.find((t: string[]) => t[0] === 'client') || [])[1],
             currentParticipants: parseInt((m.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
             pubkey: m.pubkey,
-            hosts: (m.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
+            hosts: (m.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
             participants: (m.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
           };
 
@@ -1306,7 +1307,7 @@ export const convertToPolls: ConvertToPolls = (page, topZaps) => {
             client: (m.tags?.find((t: string[]) => t[0] === 'client') || [])[1],
             currentParticipants: parseInt((m.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
             pubkey: m.pubkey,
-            hosts: (m.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
+            hosts: (m.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
             participants: (m.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
           };
 
@@ -1423,7 +1424,7 @@ export const convertToLiveEvents: ConvertToLiveEvents = (page) => {
       client: (msg.tags?.find((t: string[]) => t[0] === 'client') || [])[1],
       currentParticipants: parseInt((msg.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
       pubkey: msg.pubkey,
-      hosts: (msg.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
+      hosts: (msg.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
       participants: (msg.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
     };
   });

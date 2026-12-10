@@ -21,7 +21,7 @@ import { NostrEvent, NostrEOSE, NostrEvents, NostrEventContent, NostrLiveChat, P
 
 import { CustomZapInfo, useAppContext } from '../contexts/AppContext';
 import { isHashtag, isUrl, sendEvent } from '../lib/notes';
-import { safeUrl } from '../lib/url';
+import { isHexId, safeUrl } from '../lib/url';
 import { canUserReceiveZaps, convertToZap, zapStream } from '../lib/zap';
 import { readSecFromStorage } from '../lib/localStore';
 import { useToastContext } from '../components/Toaster/Toaster';
@@ -377,7 +377,7 @@ const CitadelPage: Component = () => {
         client: (content.tags?.find((t: string[]) => t[0] === 'client') || [])[1],
         currentParticipants: parseInt((content.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
         pubkey: content.pubkey,
-        hosts: (content.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
+        hosts: (content.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
         participants: (content.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
       });
 

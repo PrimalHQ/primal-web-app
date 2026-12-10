@@ -17,6 +17,7 @@ import remarkGfm from 'remark-gfm';
 import { readMentions, setReadMentions } from '../pages/ReadsEditor';
 import { nip19 } from 'nostr-tools';
 import { userName } from '../stores/profile';
+import { escapeHtml } from '../lib/url';
 import { fetchUserProfile } from '../handleFeeds';
 import { APP_ID } from '../App';
 import { unwrap } from 'solid-js/store';
@@ -183,7 +184,8 @@ const processMarkdownForNostr = async (html: string): Promise<string> => {
       const pubkey = 'placeholder-pubkey';
       const relays: string[] = [];
       const user = foundUsers[bech32]
-      const name = userName(user);
+      // Profile names are attacker controlled (kind 0): escape before building HTML.
+      const name = escapeHtml(userName(user));
 
       // Create the span element with the appropriate attributes
       return `<span type="${type}" bech32="${bech32}" pubkey="${pubkey}" relays="${relays.join(',')}" name="${name}" data-type="${type}" class="linkish_editor">@${name}</span>`;

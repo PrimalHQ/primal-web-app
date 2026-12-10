@@ -1,6 +1,7 @@
 import { Component, createEffect, createSignal, JSX,  JSXElement,  onMount, Show } from "solid-js";
 import styles from "./NoteImage.module.scss";
 import { generatePrivateKey } from "../../lib/nTools";
+import { nonScriptUrl } from "../../lib/url";
 import { MediaVariant } from "../../types/primal";
 import { useAppContext } from "../../contexts/AppContext";
 import { cacheImages, isImageCached } from "../../lib/cache";
@@ -224,7 +225,7 @@ const NoteImage: Component<{
     >
       <a
         class={`${styles.noteImageHolder} ${props.class || ''} ${props.plainBorder ? '' : 'roundedImage'}`}
-        href={src()}
+        href={nonScriptUrl(src())}
         data-pswp-width={zoomW()}
         data-pswp-height={zoomH()}
         data-image-group={props.imageGroup}

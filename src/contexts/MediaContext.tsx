@@ -1,3 +1,4 @@
+import { isHexId } from '../lib/url';
 import { createStore } from "solid-js/store";
 import {
   createContext,
@@ -208,7 +209,7 @@ export const MediaProvider = (props: { children: JSXElement }) => {
         currentParticipants: parseInt((content.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
         pubkey: content.pubkey,
         event: { ...content },
-        hosts: (content.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
+        hosts: (content.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
         participants: (content.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
       };
 
