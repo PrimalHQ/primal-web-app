@@ -6,6 +6,7 @@ import { APP_ID } from '../../App';
 import { linebreakRegex, urlExtractRegex, specialCharsRegex, hashtagCharsRegex, profileRegexG, Kind, MAX_EMBED_TOKEN_LENGTH } from '../../constants';
 import { hexToNpub, npubToHex } from '../../lib/keys';
 import { isInterpunction, isUrl, isUserMention, isHashtag } from '../../lib/notes';
+import { httpIndex, safeUrl } from '../../lib/url';
 import { getUserProfiles } from '../../lib/profile';
 import { subsTo } from '../../sockets';
 import { userName, truncateNpub } from '../../stores/profile';
@@ -75,7 +76,7 @@ const ProfileAbout: Component<{about: string | undefined, onParseComplete?: () =
     }
 
     if (isUrl(token)) {
-      const index = token.indexOf('http');
+      const index = httpIndex(token);
 
       if (index > 0) {
         const prefix = token.slice(0, index);
@@ -153,7 +154,7 @@ const ProfileAbout: Component<{about: string | undefined, onParseComplete?: () =
   const renderLinks = (item: NoteContent, index?: number) => {
     return <For each={item.tokens}>
       {(token) => {
-        return <span data-url={token}><a link href={token} target="_blank" >{token}</a></span>;
+        return <span data-url={token}><a link href={safeUrl(token)} target="_blank" >{token}</a></span>;
       }}
     </For>
   };

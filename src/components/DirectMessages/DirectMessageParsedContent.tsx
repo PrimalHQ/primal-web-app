@@ -14,6 +14,7 @@ import { hashtagCharsRegex, Kind, linebreakRegex, lnUnifiedRegex, noteRegex, spe
 import { createStore } from 'solid-js/store';
 import { NoteContent } from '../ParsedNote/ParsedNote';
 import { isInterpunction, isUrl, isImage, isMp4Video, isOggVideo, isWebmVideo, isYouTube, isSpotify, isTwitch, isMixCloud, isSoundCloud, isAppleMusic, isWavelake, getLinkPreview, isNoteMention, isUserMention, isAddrMention, isTagMention, isHashtag, isCustomEmoji, isUnitifedLnAddress, isLnbc, is3gppVideo } from '../../lib/notes';
+import { httpIndex, safeUrl } from '../../lib/url';
 import { generatePrivateKey } from '../../lib/nTools';
 import { useMediaContext } from '../../contexts/MediaContext';
 import NoteImage from '../NoteImage/NoteImage';
@@ -127,7 +128,7 @@ const DirectMessageParsedContent: Component<{
     }
 
     if (isUrl(token)) {
-      const index = token.indexOf('http');
+      const index = httpIndex(token);
 
       if (index > 0) {
         const prefix = token.slice(0, index);
@@ -533,7 +534,7 @@ const DirectMessageParsedContent: Component<{
         return <iframe
           class={`embeddedContent ${lastClass}`}
           style="borderRadius: 12"
-          src={convertedUrl}
+          src={safeUrl(convertedUrl)}
           width="100%"
           height="352"
           // @ts-ignore no property
@@ -607,7 +608,7 @@ const DirectMessageParsedContent: Component<{
           // @ts-ignore no property
           scrolling="no"
           allow="autoplay"
-          src={`https://w.soundcloud.com/player/?url=${token}`}
+          src={`https://w.soundcloud.com/player/?url=${encodeURIComponent(token)}`}
         ></iframe>;
       }}
     </For>
@@ -632,7 +633,7 @@ const DirectMessageParsedContent: Component<{
           height={`${isSongLink ? 175 : 450}`}
           style="width: 100%; maxWidth: 660; overflow: hidden; background: transparent;"
           sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation"
-          src={convertedUrl}
+          src={safeUrl(convertedUrl)}
         ></iframe>;
       }}
     </For>
@@ -651,7 +652,7 @@ const DirectMessageParsedContent: Component<{
         return <iframe
           class={`embeddedContent ${lastClass}`}
           style="borderRadius: 12"
-          src={convertedUrl}
+          src={safeUrl(convertedUrl)}
           width="100%"
           height="380"
           // @ts-ignore no property
@@ -677,7 +678,7 @@ const DirectMessageParsedContent: Component<{
 
         return (
           <span data-url={token}>
-            <a link href={token} target="_blank" >{token}</a>
+            <a link href={safeUrl(token)} target="_blank" >{token}</a>
           </span>
         );
       }}

@@ -1,7 +1,7 @@
 import { Relay } from "../lib/nTools";
 import { createStore, unwrap } from "solid-js/store";
 import LinkPreview from "../components/LinkPreview/LinkPreview";
-import { addrRegex, appleMusicRegex, MAX_EMBED_TOKEN_LENGTH, emojiRegex, hashtagRegex, interpunctionRegex, Kind, linebreakRegex, lnRegex, lnUnifiedRegex, mixCloudRegex, nostrNestsRegex, noteRegexLocal, profileRegex, rumbleRegex, soundCloudRegex, spotifyRegex, tagMentionRegex, tidalEmbedRegex, twitchPlayerRegex, twitchRegex, urlRegex, urlRegexG, wavlakeRegex, youtubeRegex, zapStreamEmbedRegex } from "../constants";
+import { addrRegex, appleMusicRegex, MAX_EMBED_TOKEN_LENGTH, emojiRegex, hashtagRegex, interpunctionRegex, Kind, linebreakRegex, lnRegex, lnUnifiedRegex, mixCloudRegex, nostrNestsRegex, noteRegexLocal, profileRegex, rumbleRegex, soundCloudRegex, spotifyRegex, tagMentionRegex, tidalEmbedRegex, twitchRegex, urlRegex, urlRegexG, wavlakeRegex, youtubeRegex, zapStreamEmbedRegex } from "../constants";
 import { sendMessage, subsTo } from "../sockets";
 import { EventCoordinate, MediaSize, MegaFeedPage, NostrNoteContent, NostrRelays, NostrRelaySignedEvent, PrimalArticle, PrimalDVM, PrimalNote, PrimalPollChoice, PrimalUser, PrimalUserPoll, SendNoteResult } from "../types/primal";
 import { decodeIdentifier, hexToNpub, npubToHex } from "./keys";
@@ -14,6 +14,7 @@ import { accountStore, dequeEvent, enqueEvent, updateAccountStore } from "../sto
 import { DecodedNaddr } from "nostr-tools/lib/types/nip19";
 import { emptyMegaFeedPage, emptyMegaFeedResults, FeedPaging, MegaFeedResults, pageResolve, updateFeedPage } from "../megaFeeds";
 import { parseBolt11 } from "../utils";
+import { isOnHost } from "./url";
 import { emptyUser } from "../stores/profile";
 
 const getLikesStorageKey = () => {
@@ -102,18 +103,17 @@ export const is3gppVideo = (url: string) => ['.3gp'].some(x => url.includes(x));
 
 export const isAudio = (url: string) => ['.mp3', '.wav'].some(x => url.includes(x));
 
-export const isYouTube = (url: string) => url.length <= MAX_EMBED_TOKEN_LENGTH && youtubeRegex.test(url);
-export const isSpotify = (url: string) => spotifyRegex.test(url);
-export const isTwitch = (url: string) => twitchRegex.test(url);
-export const isTwitchPlayer = (url: string) => twitchPlayerRegex.test(url);
-export const isMixCloud = (url: string) => mixCloudRegex.test(url);
-export const isSoundCloud = (url: string) => soundCloudRegex.test(url);
-export const isAppleMusic = (url: string) => appleMusicRegex.test(url);
-export const isNostrNests = (url: string) => nostrNestsRegex.test(url);
-export const isWavelake = (url: string) => wavlakeRegex.test(url);
-export const isRumble = (url: string) => rumbleRegex.test(url);
-export const isTidal = (url: string) => tidalEmbedRegex.test(url);
-export const isZapStream = (url: string) => zapStreamEmbedRegex.test(url);
+export const isYouTube = (url: string) => isOnHost(url, 'youtube.com', 'youtu.be') && url.length <= MAX_EMBED_TOKEN_LENGTH && youtubeRegex.test(url);
+export const isSpotify = (url: string) => isOnHost(url, 'open.spotify.com') && spotifyRegex.test(url);
+export const isTwitch = (url: string) => isOnHost(url, 'twitch.tv') && twitchRegex.test(url);
+export const isMixCloud = (url: string) => isOnHost(url, 'mixcloud.com') && mixCloudRegex.test(url);
+export const isSoundCloud = (url: string) => isOnHost(url, 'soundcloud.com') && soundCloudRegex.test(url);
+export const isAppleMusic = (url: string) => isOnHost(url, 'music.apple.com') && appleMusicRegex.test(url);
+export const isNostrNests = (url: string) => isOnHost(url, 'nostrnests.com') && nostrNestsRegex.test(url);
+export const isWavelake = (url: string) => isOnHost(url, 'wavlake.com') && wavlakeRegex.test(url);
+export const isRumble = (url: string) => isOnHost(url, 'rumble.com') && rumbleRegex.test(url);
+export const isTidal = (url: string) => isOnHost(url, 'embed.tidal.com') && tidalEmbedRegex.test(url);
+export const isZapStream = (url: string) => isOnHost(url, 'zap.stream') && zapStreamEmbedRegex.test(url);
 
 export const urlify = (
   text: string,

@@ -346,7 +346,6 @@ export const zapStreamEmbedRegex = /zap\.stream\/.+/i;
 export const tidalEmbedRegex = /embed\.tidal\.com\/.+/i;
 export const spotifyRegex = /open\.spotify\.com\/(track|album|playlist|episode)\/([a-zA-Z0-9]+)/;
 export const twitchRegex = /twitch\.tv\/([a-z0-9_]+$)/i;
-export const twitchPlayerRegex = /player\.twitch\.tv\/([a-z0-9_]+$)/i;
 export const mixCloudRegex = /mixcloud\.com\/(?!live)([a-zA-Z0-9]+)\/([a-zA-Z0-9-]+)/;
 export const soundCloudRegex = /soundcloud\.com\/(?!live)([a-zA-Z0-9]+)\/([a-zA-Z0-9-]+)/;
 export const appleMusicRegex = /music\.apple\.com\/([a-z]{2}\/)?(?:album|playlist)\/[\w\d-]+\/([.a-zA-Z0-9-]+)(?:\?i=\d+)?/i;

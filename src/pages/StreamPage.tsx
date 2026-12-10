@@ -25,6 +25,7 @@ import { NostrEvent, NostrEOSE, NostrEvents, NostrEventContent, NostrLiveChat, P
 
 import { CustomZapInfo, useAppContext } from '../contexts/AppContext';
 import { isHashtag, isUrl, sendEvent } from '../lib/notes';
+import { safeUrl } from '../lib/url';
 import { canUserReceiveZaps, convertToZap, zapStream } from '../lib/zap';
 import { readSecFromStorage } from '../lib/localStore';
 import { useToastContext } from '../components/Toaster/Toaster';
@@ -1050,7 +1051,7 @@ const StreamPage: Component = () => {
       <For each={tokens}>
         {token => {
           if (isUrl(token)) {
-            return <a href={token} target='_blank'>{token} </a>;
+            return <a href={safeUrl(token)} target='_blank'>{token} </a>;
           }
 
           if (isHashtag(token)) {

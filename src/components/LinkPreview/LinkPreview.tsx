@@ -1,3 +1,4 @@
+import { safeUrl } from '../../lib/url';
 import { Component, createEffect, createSignal, on, Show } from 'solid-js';
 import { useMediaContext } from '../../contexts/MediaContext';
 import { hookForDev } from '../../lib/devTools';
@@ -92,7 +93,7 @@ const LinkPreview: Component<{ preview: any, id?: string, bordered?: boolean, is
   return (
     <a
       id={props.id}
-      href={props.preview.url}
+      href={safeUrl(props.preview.url)}
       class={klass()}
       target="_blank"
     >

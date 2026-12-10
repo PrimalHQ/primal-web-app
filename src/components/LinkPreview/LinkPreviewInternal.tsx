@@ -1,3 +1,4 @@
+import { safeUrl } from '../../lib/url';
 import { A } from '@solidjs/router';
 import { Component, createSignal, Show } from 'solid-js';
 import { useMediaContext } from '../../contexts/MediaContext';
@@ -64,7 +65,7 @@ const LinkPreviewInternal: Component<{ preview: any, id?: string, bordered?: boo
   return (
     <A
       id={props.id}
-      href={props.preview.url}
+      href={safeUrl(props.preview.url)}
       class={klass()}
     >
       <Show when={errorCount() < errorCountLimit && (image() || props.preview.images[0])}>

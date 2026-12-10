@@ -22,7 +22,6 @@ import {
   isTagMention,
   isTidal,
   isTwitch,
-  isTwitchPlayer,
   isUnitifedLnAddress,
   isUrl,
   isUserMention,
@@ -32,6 +31,7 @@ import {
   isZapStream,
   linkPreviews,
 } from '../../lib/notes';
+import { httpIndex, safeUrl } from '../../lib/url';
 import { convertToUser, truncateNpub, userName } from '../../stores/profile';
 import EmbeddedNote from '../EmbeddedNote/EmbeddedNote';
 import {
@@ -322,7 +322,7 @@ const ParsedNote: Component<{
     }
 
     if (isUrl(token)) {
-      const index = token.indexOf('http');
+      const index = httpIndex(token);
 
       if (index > 0) {
         const prefix = token.slice(0, index);
@@ -411,14 +411,6 @@ const ParsedNote: Component<{
           isAfterEmbed = true;
           lastSignificantContent = 'spotify';
           updateContent(content, 'spotify', token);
-          return;
-        }
-
-        if (isTwitchPlayer(token)) {
-          removeLinebreaks('twitchPlayer');
-          isAfterEmbed = true;
-          lastSignificantContent = 'twitchPlayer';
-          updateContent(content, 'twitchPlayer', token);
           return;
         }
 
@@ -601,7 +593,7 @@ const ParsedNote: Component<{
       if (!props.ignoreMedia && (
         isImage(token) || isMp4Video(token) || isOggVideo(token) || isWebmVideo(token) ||
         is3gppVideo(token) || isAudio(token) || isYouTube(token) || isSpotify(token) ||
-        isTwitchPlayer(token) || isTwitch(token) || isMixCloud(token) || isSoundCloud(token) ||
+        isTwitch(token) || isMixCloud(token) || isSoundCloud(token) ||
         isAppleMusic(token) || isWavelake(token) || isRumble(token) || isZapStream(token)
       )) return true;
 
@@ -987,7 +979,7 @@ const ParsedNote: Component<{
         return <iframe
           class={`embeddedContent ${lastClass}`}
           style="borderRadius: 12"
-          src={convertedUrl}
+          src={safeUrl(convertedUrl)}
           width="100%"
           height="352"
           // @ts-ignore no property
@@ -1070,7 +1062,7 @@ const ParsedNote: Component<{
           // @ts-ignore no property
           scrolling="no"
           allow="autoplay"
-          src={`https://w.soundcloud.com/player/?url=${token}`}
+          src={`https://w.soundcloud.com/player/?url=${encodeURIComponent(token)}`}
         ></iframe>;
       }}
     </For>
@@ -1098,32 +1090,8 @@ const ParsedNote: Component<{
           height={`${isSongLink ? 175 : 450}`}
           style="width: 100%; maxWidth: 660; overflow: hidden; background: transparent;"
           sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation"
-          src={convertedUrl}
+          src={safeUrl(convertedUrl)}
         ></iframe>;
-      }}
-    </For>
-  };
-
-  const renderTwitchPlayer = (item: NoteContent, index?: number) => {
-    // Remove bottom margin if media is the last thing in the note
-    const lastClass = index === content.length-1 ?
-      'noBottomMargin' : '';
-
-    return <For each={item.tokens}>
-      {(token) => {
-        if (isNoteTooLong()) return;
-
-        setWordsDisplayed(w => w + shortMentionInWords);
-
-        return <iframe
-          src={token}
-          frameborder="0"
-          // @ts-ignore
-          allowfullscreen="true"
-          scrolling="no"
-          height="378"
-          width="620">
-        </iframe>;
       }}
     </For>
   };
@@ -1140,7 +1108,7 @@ const ParsedNote: Component<{
         setWordsDisplayed(w => w + shortMentionInWords);
 
         return <iframe
-          src={token}
+          src={safeUrl(token)}
           width="508"
           height="520"
           allow="encrypted-media"
@@ -1179,7 +1147,7 @@ const ParsedNote: Component<{
         return <iframe
           class={`embeddedContent ${lastClass}`}
           style="width: 100%; height: 300px;"
-          src={token}
+          src={safeUrl(token)}
           allowfullscreen
           // @ts-ignore
           scrolling="no"
@@ -1205,7 +1173,7 @@ const ParsedNote: Component<{
         return <iframe
           class={`embeddedContent ${lastClass}`}
           style="borderRadius: 12"
-          src={convertedUrl}
+          src={safeUrl(convertedUrl)}
           width="100%"
           height="380"
           // @ts-ignore no property
@@ -1235,7 +1203,7 @@ const ParsedNote: Component<{
         setWordsDisplayed(w => w + 1);
         return (
           <span class={styles.bareLink} data-url={token}>
-            <a link href={token} target="_blank" >{token}</a>
+            <a link href={safeUrl(token)} target="_blank" >{token}</a>
           </span>
         );
       }}
@@ -2138,7 +2106,6 @@ const ParsedNote: Component<{
       youtube: renderYouTube,
       spotify: renderSpotify,
       twitch: renderTwitch,
-      twitchPlayer: renderTwitchPlayer,
       mixcloud: renderMixCloud,
       soundcloud: renderSoundCloud,
       applemusic: renderAppleMusic,
