@@ -1,0 +1,496 @@
+diff --git a/src/components/Note/NotePrimary/NotePrimary.tsx b/src/components/Note/NotePrimary/NotePrimary.tsx
+index 8593303..94d922f 100644
+--- a/src/components/Note/NotePrimary/NotePrimary.tsx
++++ b/src/components/Note/NotePrimary/NotePrimary.tsx
+@@ -3,7 +3,8 @@ import { hookForDev } from '../../../lib/devTools';
+ import { PrimalNote } from '../../../types/primal';
+ import ParsedNote from '../../ParsedNote/ParsedNote';
+ import NoteFooter from '../NoteFooter/NoteFooter';
+-import NoteHeader from '../NoteHeader/NoteHeader';
++import NoteHeader from '../NoteHeader/NoteHeader';
++import TranslateNote from '../TranslateNote/TranslateNote';
+ 
+ import styles from './NotePrimary.module.scss';
+ 
+@@ -25,6 +26,8 @@ const NotePrimary: Component<{ note: PrimalNote, id?: string }> = (props) => {
+           <ParsedNote note={props.note} width={Math.min(574, window.innerWidth)} />
+         </div>
+ 
++        <TranslateNote note={props.note} />
++
+         <NoteFooter note={props.note} wide={true} />
+       </div>
+     </div>
+diff --git a/src/components/Note/TranslateNote/TranslateNote.module.scss b/src/components/Note/TranslateNote/TranslateNote.module.scss
+new file mode 100644
+index 0000000..891903a
+--- /dev/null
++++ b/src/components/Note/TranslateNote/TranslateNote.module.scss
+@@ -0,0 +1,37 @@
++.translateNote {
++  margin-bottom: 12px;
++
++  .translateButton {
++    background: none;
++    border: none;
++    padding: 0;
++    cursor: pointer;
++    color: var(--text-secondary, inherit);
++    font-size: 14px;
++
++    &:hover:not(:disabled) {
++      text-decoration: underline;
++    }
++
++    &:disabled {
++      opacity: 0.6;
++      cursor: wait;
++    }
++  }
++
++  .translatedText {
++    margin-top: 8px;
++    white-space: pre-wrap;
++    word-break: break-word;
++    color: var(--text-primary);
++    font-size: 18px;
++    font-weight: 400;
++    line-height: 24px;
++  }
++
++  .translateError {
++    margin-top: 8px;
++    color: var(--text-secondary, inherit);
++    font-size: 14px;
++  }
++}
+diff --git a/src/components/Note/TranslateNote/TranslateNote.tsx b/src/components/Note/TranslateNote/TranslateNote.tsx
+new file mode 100644
+index 0000000..7f095b1
+--- /dev/null
++++ b/src/components/Note/TranslateNote/TranslateNote.tsx
+@@ -0,0 +1,67 @@
++import { Component, createSignal, Show } from 'solid-js';
++import { PrimalNote } from '../../../types/primal';
++import {
++  getTranslationConfig,
++  shouldOfferTranslation,
++  translateNoteText,
++} from '../../../lib/noteTranslation';
++
++import styles from './TranslateNote.module.scss';
++
++// Inline "Translate post" action (issue #133). Translation runs on-device
++// when the browser supports it, otherwise through a LibreTranslate
++// endpoint the user configured themselves — see lib/noteTranslation.ts.
++const TranslateNote: Component<{ note: PrimalNote }> = (props) => {
++  const [translated, setTranslated] = createSignal<string | undefined>();
++  const [showOriginal, setShowOriginal] = createSignal(false);
++  const [loading, setLoading] = createSignal(false);
++  const [error, setError] = createSignal<string | undefined>();
++
++  const content = () => props.note.post.content;
++
++  const onTranslate = async () => {
++    if (translated()) {
++      setShowOriginal(!showOriginal());
++      return;
++    }
++    setLoading(true);
++    setError(undefined);
++    try {
++      const result = await translateNoteText(content(), getTranslationConfig());
++      setTranslated(result);
++      setShowOriginal(false);
++    } catch (e) {
++      // Fail closed: keep the original note visible, surface the reason.
++      setError(e instanceof Error ? e.message : 'Translation failed');
++    } finally {
++      setLoading(false);
++    }
++  };
++
++  return (
++    <Show when={shouldOfferTranslation(content())}>
++      <div class={styles.translateNote}>
++        <button
++          type="button"
++          class={styles.translateButton}
++          disabled={loading()}
++          onClick={onTranslate}
++        >
++          {loading()
++            ? 'Translating…'
++            : translated() && !showOriginal()
++              ? 'Show original'
++              : 'Translate post'}
++        </button>
++        <Show when={translated() && !showOriginal()}>
++          <div class={styles.translatedText}>{translated()}</div>
++        </Show>
++        <Show when={error()}>
++          <div class={styles.translateError}>{error()}</div>
++        </Show>
++      </div>
++    </Show>
++  );
++};
++
++export default TranslateNote;
+diff --git a/src/lib/noteTranslation.test.mjs b/src/lib/noteTranslation.test.mjs
+new file mode 100644
+index 0000000..d4912b4
+--- /dev/null
++++ b/src/lib/noteTranslation.test.mjs
+@@ -0,0 +1,128 @@
++// Run with: node --test src/lib/noteTranslation.test.mjs
++// (Node >= 22 strips types from the imported .ts module natively.)
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import {
++  protectEntities,
++  restoreEntities,
++  shouldOfferTranslation,
++  translateNoteText,
++  clearTranslationCache,
++  getTranslationConfig,
++} from './noteTranslation.ts';
++
++const NOTE =
++  'Olá mundo! Veja https://example.com/a?b=1 e fale com nostr:npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq ' +
++  'sobre #nostr @alice — pague lnbc10u1pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq';
++
++test('protects urls, nostr refs, hashtags, mentions and invoices', () => {
++  const { text, entities } = protectEntities(NOTE);
++  assert.equal(entities.length, 5);
++  assert.ok(!text.includes('https://'));
++  assert.ok(!text.includes('npub1'));
++  assert.ok(!text.includes('#nostr'));
++  assert.equal(restoreEntities(text, entities), NOTE);
++});
++
++test('restore is fail-closed on dropped or duplicated placeholders', () => {
++  const { text, entities } = protectEntities('hello https://a.example and #tag');
++  assert.throws(() => restoreEntities('hello only', entities), /dropped/);
++  assert.throws(
++    () => restoreEntities(`${text} __PRIMAL_ENTITY_0__`, entities),
++    /corrupted/,
++  );
++  assert.throws(
++    () => restoreEntities('__PRIMAL_ENTITY_9__ __PRIMAL_ENTITY_1__', entities),
++    /corrupted/,
++  );
++});
++
++test('shouldOfferTranslation requires prose, not just links', () => {
++  assert.equal(shouldOfferTranslation('https://example.com/only-a-link'), false);
++  assert.equal(shouldOfferTranslation(''), false);
++  assert.equal(shouldOfferTranslation(undefined), false);
++  assert.equal(shouldOfferTranslation('Bom dia a todos, como vocês estão?'), true);
++});
++
++test('translates via configured LibreTranslate endpoint and restores entities', async () => {
++  clearTranslationCache();
++  let sent;
++  const fetchFn = async (url, init) => {
++    sent = { url, body: JSON.parse(init.body) };
++    return {
++      ok: true,
++      status: 200,
++      json: async () => ({
++        translatedText: sent.body.q.replace('Olá mundo', 'Hello world'),
++      }),
++    };
++  };
++  const out = await translateNoteText(
++    NOTE,
++    { targetLanguage: 'en-US', endpoint: 'https://translate.example/' },
++    { fetchFn, onDeviceTranslator: async () => undefined },
++  );
++  assert.equal(sent.url, 'https://translate.example/translate');
++  assert.equal(sent.body.target, 'en');
++  assert.equal(sent.body.source, 'auto');
++  assert.ok(out.startsWith('Hello world!'));
++  assert.ok(out.includes('https://example.com/a?b=1'));
++  assert.ok(out.includes('#nostr'));
++});
++
++test('prefers on-device translator and skips same-language notes', async () => {
++  clearTranslationCache();
++  const out = await translateNoteText(
++    'Bonjour le monde',
++    { targetLanguage: 'fr' },
++    {
++      onDeviceTranslator: async () => ({
++        sourceLanguage: 'fr',
++        translator: { translate: async () => 'should not be used' },
++      }),
++    },
++  );
++  assert.equal(out, 'Bonjour le monde');
++});
++
++test('no provider configured -> honest error, nothing sent anywhere', async () => {
++  clearTranslationCache();
++  await assert.rejects(
++    translateNoteText('Hola mundo, esto es una nota', { targetLanguage: 'en' }, {
++      onDeviceTranslator: async () => undefined,
++    }),
++    /No translation provider available/,
++  );
++});
++
++test('endpoint failure surfaces instead of showing corrupted text', async () => {
++  clearTranslationCache();
++  const fetchFn = async () => ({ ok: false, status: 503, json: async () => ({}) });
++  await assert.rejects(
++    translateNoteText(
++      'Hola mundo',
++      { targetLanguage: 'en', endpoint: 'https://translate.example' },
++      { fetchFn, onDeviceTranslator: async () => undefined },
++    ),
++    /503/,
++  );
++});
++
++test('config defaults to browser language, endpoint only when configured', () => {
++  const empty = { getItem: () => null };
++  assert.deepEqual(getTranslationConfig(empty, 'pt-BR'), {
++    targetLanguage: 'pt-BR',
++    endpoint: undefined,
++    apiKey: undefined,
++  });
++  const full = {
++    getItem: (k) =>
++      ({
++        primalTranslationTargetLanguage: 'id',
++        primalTranslationEndpoint: 'https://lt.example',
++        primalTranslationApiKey: 'secret',
++      })[k] ?? null,
++  };
++  assert.equal(getTranslationConfig(full, 'en').targetLanguage, 'id');
++  assert.equal(getTranslationConfig(full, 'en').endpoint, 'https://lt.example');
++});
+diff --git a/src/lib/noteTranslation.ts b/src/lib/noteTranslation.ts
+new file mode 100644
+index 0000000..42fa8b7
+--- /dev/null
++++ b/src/lib/noteTranslation.ts
+@@ -0,0 +1,217 @@
++// Inline note translation (issue #133).
++//
++// Privacy-first provider chain:
++//   1. On-device browser Translator API (no network, no API key), when the
++//      browser exposes it together with language detection.
++//   2. A user-configured LibreTranslate-compatible endpoint (BYO/self-hosted).
++//      There is deliberately NO default third-party endpoint: note text is
++//      never sent anywhere unless the user configured an endpoint themselves.
++//
++// URLs, Nostr references, Lightning invoices, Bitcoin addresses, hashtags
++// and @mentions are replaced with placeholders before translation and
++// restored afterwards. Restoration is fail-closed: if a provider drops,
++// duplicates or mangles a placeholder, translation throws and the caller
++// keeps showing the original note instead of corrupted text.
++
++export type TranslationConfig = {
++  targetLanguage: string;
++  endpoint?: string;
++  apiKey?: string;
++};
++
++export type ProtectedText = {
++  text: string;
++  entities: string[];
++};
++
++const PLACEHOLDER = (index: number) => `__PRIMAL_ENTITY_${index}__`;
++const PLACEHOLDER_RE = /__PRIMAL_ENTITY_(\d+)__/g;
++
++// Order matters: longer / more specific patterns first.
++const ENTITY_PATTERNS: RegExp[] = [
++  /https?:\/\/[^\s<>"')\]]+/gi, // URLs
++  /nostr:(?:npub|nprofile|note|nevent|naddr)1[0-9a-z]+/gi, // nostr: refs
++  /\b(?:npub|nprofile|note|nevent|naddr)1[0-9a-z]{20,}\b/gi, // bare bech32 refs
++  /\bln(?:bc|tb|bcrt)[0-9a-z]{20,}\b/gi, // Lightning invoices / offers
++  /\bbc1[0-9a-z]{20,}\b/gi, // bech32 Bitcoin addresses
++  /\b[13][a-km-zA-HJ-NP-Z1-9]{25,34}\b/g, // legacy Bitcoin addresses
++  /#[\p{L}\p{N}_]+/gu, // hashtags
++  /@[\p{L}\p{N}_.]+/gu, // @mentions
++];
++
++export const protectEntities = (input: string): ProtectedText => {
++  const entities: string[] = [];
++  let text = input;
++  for (const pattern of ENTITY_PATTERNS) {
++    text = text.replace(pattern, (match) => {
++      const placeholder = PLACEHOLDER(entities.length);
++      entities.push(match);
++      return placeholder;
++    });
++  }
++  return { text, entities };
++};
++
++export const restoreEntities = (translated: string, entities: string[]): string => {
++  const seen = new Set<number>();
++  const restored = translated.replace(PLACEHOLDER_RE, (_match, rawIndex: string) => {
++    const index = Number(rawIndex);
++    if (!Number.isInteger(index) || index < 0 || index >= entities.length || seen.has(index)) {
++      throw new Error('Translation provider corrupted protected entities');
++    }
++    seen.add(index);
++    return entities[index];
++  });
++  if (seen.size !== entities.length) {
++    throw new Error('Translation provider dropped protected entities');
++  }
++  return restored;
++};
++
++// Only offer translation when there is actual prose left after removing
++// links/entities (a note that is just a URL or an image link needs none).
++export const shouldOfferTranslation = (content: string | undefined): boolean => {
++  if (!content) return false;
++  const { text } = protectEntities(content);
++  const letters = text.replace(PLACEHOLDER_RE, '').replace(/[^\p{L}]/gu, '');
++  return letters.length >= 4;
++};
++
++const hashKey = (value: string): string => {
++  let hash = 0x811c9dc5;
++  for (let i = 0; i < value.length; i++) {
++    hash ^= value.charCodeAt(i);
++    hash = Math.imul(hash, 0x01000193);
++  }
++  return (hash >>> 0).toString(36);
++};
++
++const CACHE_LIMIT = 100;
++const cache = new Map<string, string>();
++
++export const clearTranslationCache = () => cache.clear();
++
++type FetchFn = (url: string, init: Record<string, unknown>) => Promise<{
++  ok: boolean;
++  status: number;
++  json: () => Promise<unknown>;
++}>;
++
++type OnDeviceTranslator = {
++  translate: (text: string) => Promise<string>;
++};
++
++export type TranslateDeps = {
++  fetchFn?: FetchFn;
++  // Returns an on-device translator for the pair, or undefined when the
++  // browser cannot translate on-device. Injectable for tests.
++  onDeviceTranslator?: (
++    targetLanguage: string,
++  ) => Promise<{ translator: OnDeviceTranslator; sourceLanguage: string } | undefined>;
++};
++
++export const translateNoteText = async (
++  content: string,
++  config: TranslationConfig,
++  deps: TranslateDeps = {},
++): Promise<string> => {
++  const target = (config.targetLanguage || 'en').split('-')[0].toLowerCase();
++  const cacheKey = `${target}:${config.endpoint ?? 'on-device'}:${hashKey(content)}`;
++  const cached = cache.get(cacheKey);
++  if (cached !== undefined) {
++    cache.delete(cacheKey);
++    cache.set(cacheKey, cached);
++    return cached;
++  }
++
++  const { text: protectedText, entities } = protectEntities(content);
++  let translatedProtected: string | undefined;
++
++  const onDevice = deps.onDeviceTranslator
++    ? await deps.onDeviceTranslator(target)
++    : await tryBrowserTranslator(protectedText, target);
++  if (onDevice) {
++    if (onDevice.sourceLanguage.split('-')[0].toLowerCase() === target) {
++      return content; // already in the target language
++    }
++    translatedProtected = await onDevice.translator.translate(protectedText);
++  } else if (config.endpoint) {
++    const fetchFn = deps.fetchFn ?? (globalThis.fetch as unknown as FetchFn);
++    const response = await fetchFn(`${config.endpoint.replace(/\/$/, '')}/translate`, {
++      method: 'POST',
++      headers: { 'Content-Type': 'application/json' },
++      body: JSON.stringify({
++        q: protectedText,
++        source: 'auto',
++        target,
++        format: 'text',
++        ...(config.apiKey ? { api_key: config.apiKey } : {}),
++      }),
++    });
++    if (!response.ok) {
++      throw new Error(`Translation endpoint responded ${response.status}`);
++    }
++    const data = (await response.json()) as { translatedText?: unknown };
++    if (typeof data.translatedText !== 'string' || !data.translatedText) {
++      throw new Error('Translation endpoint returned no text');
++    }
++    translatedProtected = data.translatedText;
++  } else {
++    throw new Error(
++      'No translation provider available: this browser has no on-device ' +
++        'translator and no LibreTranslate endpoint is configured.',
++    );
++  }
++
++  const restored = restoreEntities(translatedProtected, entities);
++  cache.set(cacheKey, restored);
++  if (cache.size > CACHE_LIMIT) {
++    const oldest = cache.keys().next().value;
++    if (oldest !== undefined) cache.delete(oldest);
++  }
++  return restored;
++};
++
++// Browser Translator + LanguageDetector APIs (Chrome). Returns undefined
++// when unavailable so the caller can fall back to the configured endpoint.
++const tryBrowserTranslator = async (
++  protectedText: string,
++  targetLanguage: string,
++): Promise<{ translator: OnDeviceTranslator; sourceLanguage: string } | undefined> => {
++  const scope = globalThis as Record<string, unknown>;
++  const Translator = scope.Translator as
++    | { create: (opts: Record<string, string>) => Promise<OnDeviceTranslator> }
++    | undefined;
++  const LanguageDetector = scope.LanguageDetector as
++    | {
++        create: () => Promise<{
++          detect: (t: string) => Promise<Array<{ detectedLanguage: string }>>;
++        }>;
++      }
++    | undefined;
++  if (!Translator || !LanguageDetector) return undefined;
++  try {
++    const detector = await LanguageDetector.create();
++    const [best] = await detector.detect(protectedText);
++    if (!best?.detectedLanguage) return undefined;
++    const translator = await Translator.create({
++      sourceLanguage: best.detectedLanguage,
++      targetLanguage,
++    });
++    return { translator, sourceLanguage: best.detectedLanguage };
++  } catch {
++    return undefined;
++  }
++};
++
++export const getTranslationConfig = (
++  storage: Pick<Storage, 'getItem'> | undefined =
++    typeof localStorage !== 'undefined' ? localStorage : undefined,
++  preferredLanguage: string | undefined =
++    typeof navigator !== 'undefined' ? navigator.language : undefined,
++): TranslationConfig => ({
++  targetLanguage:
++    storage?.getItem('primalTranslationTargetLanguage') || preferredLanguage || 'en',
++  endpoint: storage?.getItem('primalTranslationEndpoint') || undefined,
++  apiKey: storage?.getItem('primalTranslationApiKey') || undefined,
++});
