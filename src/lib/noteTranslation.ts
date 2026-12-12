@@ -1,248 +1,217 @@
-// Inline note translation helpers for issue #133.
+// Inline note translation (issue #133).
 //
 // Privacy-first provider chain:
-// 1. On-device browser Translator API (+ LanguageDetector) when available.
-//    Nothing leaves the device.
-// 2. A user-configured LibreTranslate-compatible endpoint, only when the
-//    user has explicitly set `primal-translate-endpoint` in localStorage.
-//    There is intentionally no default third-party endpoint.
+//   1. On-device browser Translator API (no network, no API key), when the
+//      browser exposes it together with language detection.
+//   2. A user-configured LibreTranslate-compatible endpoint (BYO/self-hosted).
+//      There is deliberately NO default third-party endpoint: note text is
+//      never sent anywhere unless the user configured an endpoint themselves.
 //
-// URLs, nostr references, Lightning invoices, hashtags and mentions are
-// placeholder-protected before translation and restored afterwards.
-// Restoration is fail-closed: if a placeholder is lost or mangled by a
-// provider, the original text is returned instead of a corrupted note.
+// URLs, Nostr references, Lightning invoices, Bitcoin addresses, hashtags
+// and @mentions are replaced with placeholders before translation and
+// restored afterwards. Restoration is fail-closed: if a provider drops,
+// duplicates or mangles a placeholder, translation throws and the caller
+// keeps showing the original note instead of corrupted text.
 
-type TranslationProvider = 'on-device' | 'configured-endpoint' | 'none';
-
-export type NoteTranslationResult = {
-  text: string;
-  sourceLanguage?: string;
+export type TranslationConfig = {
   targetLanguage: string;
-  provider: TranslationProvider;
+  endpoint?: string;
+  apiKey?: string;
 };
 
-const ENDPOINT_STORAGE_KEY = 'primal-translate-endpoint';
-const API_KEY_STORAGE_KEY = 'primal-translate-api-key';
-const MAX_CACHE_ENTRIES = 100;
+export type ProtectedText = {
+  text: string;
+  entities: string[];
+};
 
-const translationCache = new Map<string, NoteTranslationResult>();
+const PLACEHOLDER = (index: number) => `__PRIMAL_ENTITY_${index}__`;
+const PLACEHOLDER_RE = /__PRIMAL_ENTITY_(\d+)__/g;
 
-// Order matters: protect longer / more specific tokens first.
-const PROTECTED_PATTERNS: RegExp[] = [
-  /https?:\/\/[^\s<>"]+/gi,
-  /nostr:[a-z0-9]+/gi,
-  /\b(?:npub|nsec|note|nevent|nprofile|nrelay|naddr)1[0-9a-z]{20,}\b/gi,
-  /\bln(?:bc|tb|bcrt)[0-9a-z]{20,}\b/gi,
-  /#[\p{L}\p{N}_]+/gu,
-  /@[\p{L}\p{N}._-]+/gu,
+// Order matters: longer / more specific patterns first.
+const ENTITY_PATTERNS: RegExp[] = [
+  /https?:\/\/[^\s<>"')\]]+/gi, // URLs
+  /nostr:(?:npub|nprofile|note|nevent|naddr)1[0-9a-z]+/gi, // nostr: refs
+  /\b(?:npub|nprofile|note|nevent|naddr)1[0-9a-z]{20,}\b/gi, // bare bech32 refs
+  /\bln(?:bc|tb|bcrt)[0-9a-z]{20,}\b/gi, // Lightning invoices / offers
+  /\bbc1[0-9a-z]{20,}\b/gi, // bech32 Bitcoin addresses
+  /\b[13][a-km-zA-HJ-NP-Z1-9]{25,34}\b/g, // legacy Bitcoin addresses
+  /#[\p{L}\p{N}_]+/gu, // hashtags
+  /@[\p{L}\p{N}_.]+/gu, // @mentions
 ];
 
-export const protectTokens = (text: string) => {
-  const tokens: string[] = [];
-  let protectedText = text;
-
-  for (const pattern of PROTECTED_PATTERNS) {
-    protectedText = protectedText.replace(pattern, (match) => {
-      const placeholder = `\uE000${tokens.length}\uE001`;
-      tokens.push(match);
+export const protectEntities = (input: string): ProtectedText => {
+  const entities: string[] = [];
+  let text = input;
+  for (const pattern of ENTITY_PATTERNS) {
+    text = text.replace(pattern, (match) => {
+      const placeholder = PLACEHOLDER(entities.length);
+      entities.push(match);
       return placeholder;
     });
   }
-
-  return { protectedText, tokens };
+  return { text, entities };
 };
 
-export const restoreTokens = (translated: string, tokens: string[]): string | undefined => {
-  let restored = translated;
-
-  for (let index = 0; index < tokens.length; index++) {
-    const placeholder = `\uE000${index}\uE001`;
-    if (!restored.includes(placeholder)) return undefined;
-    restored = restored.split(placeholder).join(tokens[index]);
+export const restoreEntities = (translated: string, entities: string[]): string => {
+  const seen = new Set<number>();
+  const restored = translated.replace(PLACEHOLDER_RE, (_match, rawIndex: string) => {
+    const index = Number(rawIndex);
+    if (!Number.isInteger(index) || index < 0 || index >= entities.length || seen.has(index)) {
+      throw new Error('Translation provider corrupted protected entities');
+    }
+    seen.add(index);
+    return entities[index];
+  });
+  if (seen.size !== entities.length) {
+    throw new Error('Translation provider dropped protected entities');
   }
-
-  // Any leftover placeholder markers mean the provider mangled the text.
-  if (/[\uE000\uE001]/.test(restored)) return undefined;
-
   return restored;
 };
 
-export const normalizeLanguage = (language?: string | null): string => {
-  if (!language) return 'en';
-  return language.toLowerCase().split('-')[0] || 'en';
+// Only offer translation when there is actual prose left after removing
+// links/entities (a note that is just a URL or an image link needs none).
+export const shouldOfferTranslation = (content: string | undefined): boolean => {
+  if (!content) return false;
+  const { text } = protectEntities(content);
+  const letters = text.replace(PLACEHOLDER_RE, '').replace(/[^\p{L}]/gu, '');
+  return letters.length >= 4;
 };
 
-export const browserLanguage = (): string => {
-  if (typeof navigator === 'undefined') return 'en';
-  return normalizeLanguage(navigator.language);
-};
-
-const cacheKey = (text: string, targetLanguage: string) => `${targetLanguage}\u0000${text}`;
-
-const remember = (key: string, result: NoteTranslationResult) => {
-  if (translationCache.size >= MAX_CACHE_ENTRIES) {
-    const oldest = translationCache.keys().next().value;
-    if (oldest) translationCache.delete(oldest);
+const hashKey = (value: string): string => {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
   }
-  translationCache.set(key, result);
+  return (hash >>> 0).toString(36);
 };
 
-type LanguageDetectorLike = {
-  detect: (text: string) => Promise<Array<{ detectedLanguage: string; confidence: number }>>;
-};
+const CACHE_LIMIT = 100;
+const cache = new Map<string, string>();
 
-type TranslatorLike = {
+export const clearTranslationCache = () => cache.clear();
+
+type FetchFn = (url: string, init: Record<string, unknown>) => Promise<{
+  ok: boolean;
+  status: number;
+  json: () => Promise<unknown>;
+}>;
+
+type OnDeviceTranslator = {
   translate: (text: string) => Promise<string>;
 };
 
-const detectLanguageOnDevice = async (text: string): Promise<string | undefined> => {
-  const detectorCtor = (globalThis as any).LanguageDetector;
-  if (!detectorCtor?.create) return undefined;
-
-  try {
-    if (detectorCtor.availability) {
-      const availability = await detectorCtor.availability();
-      if (availability === 'unavailable') return undefined;
-    }
-    const detector: LanguageDetectorLike = await detectorCtor.create();
-    const results = await detector.detect(text);
-    const best = results?.[0];
-    if (!best?.detectedLanguage || best.confidence < 0.5) return undefined;
-    return normalizeLanguage(best.detectedLanguage);
-  } catch {
-    return undefined;
-  }
-};
-
-const translateOnDevice = async (
-  text: string,
-  sourceLanguage: string,
-  targetLanguage: string,
-): Promise<string | undefined> => {
-  const translatorCtor = (globalThis as any).Translator;
-  if (!translatorCtor?.create) return undefined;
-
-  try {
-    if (translatorCtor.availability) {
-      const availability = await translatorCtor.availability({
-        sourceLanguage,
-        targetLanguage,
-      });
-      if (availability === 'unavailable') return undefined;
-    }
-    const translator: TranslatorLike = await translatorCtor.create({
-      sourceLanguage,
-      targetLanguage,
-    });
-    return await translator.translate(text);
-  } catch {
-    return undefined;
-  }
-};
-
-const configuredEndpoint = (): string | undefined => {
-  try {
-    if (typeof localStorage === 'undefined') return undefined;
-    const endpoint = localStorage.getItem(ENDPOINT_STORAGE_KEY)?.trim();
-    if (!endpoint) return undefined;
-    const url = new URL(endpoint);
-    if (url.protocol !== 'https:' && url.hostname !== 'localhost') return undefined;
-    return url.toString();
-  } catch {
-    return undefined;
-  }
-};
-
-const translateViaConfiguredEndpoint = async (
-  text: string,
-  sourceLanguage: string | undefined,
-  targetLanguage: string,
-): Promise<string | undefined> => {
-  const endpoint = configuredEndpoint();
-  if (!endpoint || typeof fetch === 'undefined') return undefined;
-
-  const body: Record<string, string> = {
-    q: text,
-    source: sourceLanguage || 'auto',
-    target: targetLanguage,
-    format: 'text',
-  };
-
-  try {
-    const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY)?.trim();
-    if (apiKey) body.api_key = apiKey;
-  } catch {
-    // Ignore storage errors; the endpoint may not need a key.
-  }
-
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-
-  if (!response.ok) return undefined;
-
-  const data = await response.json().catch(() => undefined);
-  return typeof data?.translatedText === 'string' ? data.translatedText : undefined;
-};
-
-export const translateNote = async (
-  text: string,
-  targetLanguage: string = browserLanguage(),
-): Promise<NoteTranslationResult> => {
-  const target = normalizeLanguage(targetLanguage);
-  const key = cacheKey(text, target);
-  const cached = translationCache.get(key);
-  if (cached) return cached;
-
-  const { protectedText, tokens } = protectTokens(text);
-  const sourceLanguage = await detectLanguageOnDevice(protectedText);
-
-  if (sourceLanguage && sourceLanguage === target) {
-    const result: NoteTranslationResult = {
-      text,
-      sourceLanguage,
-      targetLanguage: target,
-      provider: 'none',
-    };
-    remember(key, result);
-    return result;
-  }
-
-  let translated: string | undefined;
-  let provider: TranslationProvider = 'none';
-
-  if (sourceLanguage) {
-    translated = await translateOnDevice(protectedText, sourceLanguage, target);
-    if (translated) provider = 'on-device';
-  }
-
-  if (!translated) {
-    translated = await translateViaConfiguredEndpoint(protectedText, sourceLanguage, target);
-    if (translated) provider = 'configured-endpoint';
-  }
-
-  if (!translated) {
-    throw new Error('No translation provider available');
-  }
-
-  const restored = restoreTokens(translated, tokens);
-  if (restored === undefined) {
-    throw new Error('Translation provider corrupted protected tokens');
-  }
-
-  const result: NoteTranslationResult = {
-    text: restored,
-    sourceLanguage,
-    targetLanguage: target,
-    provider,
-  };
-  remember(key, result);
-  return result;
+export type TranslateDeps = {
+  fetchFn?: FetchFn;
+  // Returns an on-device translator for the pair, or undefined when the
+  // browser cannot translate on-device. Injectable for tests.
+  onDeviceTranslator?: (
+    targetLanguage: string,
+  ) => Promise<{ translator: OnDeviceTranslator; sourceLanguage: string } | undefined>;
 };
 
 export const translateNoteText = async (
-  text: string,
-  targetLanguage: string = browserLanguage(),
-): Promise<string> => (await translateNote(text, targetLanguage)).text;
+  content: string,
+  config: TranslationConfig,
+  deps: TranslateDeps = {},
+): Promise<string> => {
+  const target = (config.targetLanguage || 'en').split('-')[0].toLowerCase();
+  const cacheKey = `${target}:${config.endpoint ?? 'on-device'}:${hashKey(content)}`;
+  const cached = cache.get(cacheKey);
+  if (cached !== undefined) {
+    cache.delete(cacheKey);
+    cache.set(cacheKey, cached);
+    return cached;
+  }
+
+  const { text: protectedText, entities } = protectEntities(content);
+  let translatedProtected: string | undefined;
+
+  const onDevice = deps.onDeviceTranslator
+    ? await deps.onDeviceTranslator(target)
+    : await tryBrowserTranslator(protectedText, target);
+  if (onDevice) {
+    if (onDevice.sourceLanguage.split('-')[0].toLowerCase() === target) {
+      return content; // already in the target language
+    }
+    translatedProtected = await onDevice.translator.translate(protectedText);
+  } else if (config.endpoint) {
+    const fetchFn = deps.fetchFn ?? (globalThis.fetch as unknown as FetchFn);
+    const response = await fetchFn(`${config.endpoint.replace(/\/$/, '')}/translate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        q: protectedText,
+        source: 'auto',
+        target,
+        format: 'text',
+        ...(config.apiKey ? { api_key: config.apiKey } : {}),
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(`Translation endpoint responded ${response.status}`);
+    }
+    const data = (await response.json()) as { translatedText?: unknown };
+    if (typeof data.translatedText !== 'string' || !data.translatedText) {
+      throw new Error('Translation endpoint returned no text');
+    }
+    translatedProtected = data.translatedText;
+  } else {
+    throw new Error(
+      'No translation provider available: this browser has no on-device ' +
+        'translator and no LibreTranslate endpoint is configured.',
+    );
+  }
+
+  const restored = restoreEntities(translatedProtected, entities);
+  cache.set(cacheKey, restored);
+  if (cache.size > CACHE_LIMIT) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  return restored;
+};
+
+// Browser Translator + LanguageDetector APIs (Chrome). Returns undefined
+// when unavailable so the caller can fall back to the configured endpoint.
+const tryBrowserTranslator = async (
+  protectedText: string,
+  targetLanguage: string,
+): Promise<{ translator: OnDeviceTranslator; sourceLanguage: string } | undefined> => {
+  const scope = globalThis as Record<string, unknown>;
+  const Translator = scope.Translator as
+    | { create: (opts: Record<string, string>) => Promise<OnDeviceTranslator> }
+    | undefined;
+  const LanguageDetector = scope.LanguageDetector as
+    | {
+        create: () => Promise<{
+          detect: (t: string) => Promise<Array<{ detectedLanguage: string }>>;
+        }>;
+      }
+    | undefined;
+  if (!Translator || !LanguageDetector) return undefined;
+  try {
+    const detector = await LanguageDetector.create();
+    const [best] = await detector.detect(protectedText);
+    if (!best?.detectedLanguage) return undefined;
+    const translator = await Translator.create({
+      sourceLanguage: best.detectedLanguage,
+      targetLanguage,
+    });
+    return { translator, sourceLanguage: best.detectedLanguage };
+  } catch {
+    return undefined;
+  }
+};
+
+export const getTranslationConfig = (
+  storage: Pick<Storage, 'getItem'> | undefined =
+    typeof localStorage !== 'undefined' ? localStorage : undefined,
+  preferredLanguage: string | undefined =
+    typeof navigator !== 'undefined' ? navigator.language : undefined,
+): TranslationConfig => ({
+  targetLanguage:
+    storage?.getItem('primalTranslationTargetLanguage') || preferredLanguage || 'en',
+  endpoint: storage?.getItem('primalTranslationEndpoint') || undefined,
+  apiKey: storage?.getItem('primalTranslationApiKey') || undefined,
+});
