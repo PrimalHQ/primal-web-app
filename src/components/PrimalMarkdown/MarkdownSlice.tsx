@@ -17,6 +17,7 @@ import { profileRegex } from '../../constants';
 import { PrimalArticle } from '../../types/primal';
 import { userName } from '../../stores/profile';
 import { npubToHex } from '../../lib/keys';
+import { escapeHtml } from '../../lib/url';
 import DOMPurify from 'dompurify';
 
 
@@ -143,8 +144,10 @@ const MarkdownSlice: Component<{
           const user = props.article.mentionedUsers && props.article.mentionedUsers[npubToHex(match[1])];
 
           if (user) {
-            highlightContent = highlightContent.replaceAll(match[0], `<a href="${match[0]}" title="${match[1]}">@${userName(user)}</a>`);
-            contentWithMention = highlightContent.replaceAll(`<a href="${match[0]}" title="${match[1]}">@${userName(user)}</a>`, `@${userName(user)}`);
+            // Profile names are attacker controlled (kind 0): escape before building HTML.
+            const name = escapeHtml(userName(user));
+            highlightContent = highlightContent.replaceAll(match[0], `<a href="${match[0]}" title="${match[1]}">@${name}</a>`);
+            contentWithMention = highlightContent.replaceAll(`<a href="${match[0]}" title="${match[1]}">@${name}</a>`, `@${name}`);
           }
 
         const r1 = acc.replace(highlightContent, `${contentWithMention}`);

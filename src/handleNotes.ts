@@ -1,3 +1,4 @@
+import { isHexId } from './lib/url';
 import { nip19 } from "./lib/nTools";
 import { Kind } from "./constants";
 import { getEvents, getMegaFeed, getUserArticleFeed, getUserFeed } from "./lib/feed";
@@ -172,6 +173,8 @@ export const fetchNotes = (pubkey: string | undefined, noteIds: string[], subId:
         }
 
         const eventId = (zapInfo.tags.find((t: string[]) => t[0] === 'e') || [])[1];
+        // Tag values are arbitrary strings: a key like __proto__ would break the lookups below.
+        if (!isHexId(eventId)) return;
 
         const zap: TopZap = {
           id: zapInfo.id,
@@ -338,6 +341,8 @@ export const fetchArticles = (noteIds: string[], subId: string) => {
         }
 
         const eventId = (zapInfo.tags.find((t: string[]) => t[0] === 'e') || [])[1];
+        // Tag values are arbitrary strings: a key like __proto__ would break the lookups below.
+        if (!isHexId(eventId)) return;
 
         const zap: TopZap = {
           id: zapInfo.id,
@@ -505,6 +510,8 @@ export const fetchArticleThread = (pubkey: string | undefined, noteIds: string, 
         }
 
         const eventId = (zapInfo.tags.find((t: string[]) => t[0] === 'e') || [])[1];
+        // Tag values are arbitrary strings: a key like __proto__ would break the lookups below.
+        if (!isHexId(eventId)) return;
 
         const zap: TopZap = {
           id: zapInfo.id,
@@ -659,6 +666,8 @@ export const fetchUserArticles = (userPubkey: string | undefined, pubkey: string
         }
 
         const eventId = (zapInfo.tags.find((t: string[]) => t[0] === 'e') || [])[1];
+        // Tag values are arbitrary strings: a key like __proto__ would break the lookups below.
+        if (!isHexId(eventId)) return;
 
         const zap: TopZap = {
           id: zapInfo.id,
@@ -877,6 +886,8 @@ export const fetchUserGallery = (userPubkey: string | undefined, pubkey: string 
         }
 
         const eventId = (zapInfo.tags.find((t: string[]) => t[0] === 'e') || [])[1];
+        // Tag values are arbitrary strings: a key like __proto__ would break the lookups below.
+        if (!isHexId(eventId)) return;
 
         const zap: TopZap = {
           id: zapInfo.id,
@@ -1052,6 +1063,8 @@ export const fetchNoteFeedBySpec = (pubkey: string | undefined, spec: string, su
         }
 
         const eventId = (zapInfo.tags.find((t: string[]) => t[0] === 'e') || [])[1];
+        // Tag values are arbitrary strings: a key like __proto__ would break the lookups below.
+        if (!isHexId(eventId)) return;
 
         const zap: TopZap = {
           id: zapInfo.id,
@@ -1215,6 +1228,8 @@ export const fetchReadsFeedBySpec = (pubkey: string | undefined, spec: string, s
         }
 
         const eventId = (zapInfo.tags.find((t: string[]) => t[0] === 'e') || [])[1];
+        // Tag values are arbitrary strings: a key like __proto__ would break the lookups below.
+        if (!isHexId(eventId)) return;
 
         const zap: TopZap = {
           id: zapInfo.id,

@@ -1,3 +1,4 @@
+import { isHexId } from '../lib/url';
 import { propTraps } from "@solid-primitives/props";
 import { nip19 } from "../lib/nTools";
 import { Kind, mentionRegexNostrless, noteRegex } from "../constants";
@@ -8,7 +9,7 @@ import { RepostInfo, NostrNoteContent, FeedPage, PrimalNote, PrimalRepost, Nostr
 import { convertToUser, emptyUser } from "./profile";
 import { StreamingData } from "../lib/streaming";
 import { encodeCoordinate } from "./megaFeed";
-import { now } from "../utils";
+import { now, selectRelayTags } from "../utils";
 
 
 export const getRepostInfo: RepostInfo = (page, message) => {
@@ -20,7 +21,7 @@ export const getRepostInfo: RepostInfo = (page, message) => {
     id: message.id,
     author: message.pubkey,
     kind: message.kind,
-    relays: message.tags.reduce((acc, t) => t[0] === 'r' && (t[1].startsWith('wss://' ) || t[1].startsWith('ws://')) ? [...acc, t[1]] : acc, []).slice(0,3),
+    relays: selectRelayTags(message.tags, 3, false),
   };
 
   return {
@@ -260,7 +261,7 @@ export const generateNote = (
     id: msg.id,
     author: msg.pubkey,
     kind: msg.kind,
-    relays: msg.tags.reduce((acc, t, i) => t[0] === 'r' && (t[1].startsWith('wss://' ) || t[1].startsWith('ws://')) ? [...acc, t[1]] : acc, []).slice(0,3),
+    relays: selectRelayTags(msg.tags, 3, false),
   };
 
   return {
@@ -419,7 +420,7 @@ export const convertToNotes: ConvertToNotes = (page, topZaps) => {
             id: m.id,
             author: m.pubkey,
             kind: m.kind,
-            relays: m.tags.reduce((acc, t) => t[0] === 'r' && (t[1].startsWith('wss://' ) || t[1].startsWith('ws://')) ? [ ...acc, t[1]] : acc, []).slice(0,3),
+            relays: selectRelayTags(m.tags, 3, false),
           }
 
           const eventPointerShort: nip19.EventPointer ={
@@ -567,7 +568,7 @@ export const convertToNotes: ConvertToNotes = (page, topZaps) => {
             client: (m.tags?.find((t: string[]) => t[0] === 'client') || [])[1],
             currentParticipants: parseInt((m.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
             pubkey: m.pubkey,
-            hosts: (m.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
+            hosts: (m.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
             participants: (m.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
           };
 
@@ -584,7 +585,7 @@ export const convertToNotes: ConvertToNotes = (page, topZaps) => {
             id: m.id,
             author: m.pubkey,
             kind: m.kind,
-            relays: m.tags.reduce((acc, t) => t[0] === 'r' && (t[1].startsWith('wss://' ) || t[1].startsWith('ws://')) ? [ ...acc, t[1]] : acc, []).slice(0,3),
+            relays: selectRelayTags(m.tags, 3, false),
           }
 
           const eventPointerShort: nip19.EventPointer ={
@@ -645,7 +646,7 @@ export const convertToNotes: ConvertToNotes = (page, topZaps) => {
             id: m.id,
             author: m.pubkey,
             kind: m.kind,
-            relays: m.tags.reduce((acc, t) => t[0] === 'r' && (t[1].startsWith('wss://' ) || t[1].startsWith('ws://')) ? [ ...acc, t[1]] : acc, []).slice(0,3),
+            relays: selectRelayTags(m.tags, 3, false),
           }
 
           const eventPointerShort: nip19.EventPointer = {
@@ -714,7 +715,7 @@ export const convertToNotes: ConvertToNotes = (page, topZaps) => {
       id: msg.id,
       author: msg.pubkey,
       kind: msg.kind,
-      relays: msg.tags.reduce((acc, t) => t[0] === 'r' && (t[1].startsWith('wss://' ) || t[1].startsWith('ws://')) ? [ ...acc, t[1]] : acc, []).slice(0,3),
+      relays: selectRelayTags(msg.tags, 3, false),
     }
 
     const eventPointerShort: nip19.EventPointer ={
@@ -863,7 +864,7 @@ export const convertToArticles: ConvertToArticles = (page, topZaps) => {
             id: m.id,
             author: m.pubkey,
             kind: m.kind,
-            relays: m.tags.reduce((acc, t) => t[0] === 'r' && (t[1].startsWith('wss://' ) || t[1].startsWith('ws://')) ? [ ...acc, t[1]] : acc, []).slice(0,3),
+            relays: selectRelayTags(m.tags, 3, false),
           }
 
           const eventPointerShort: nip19.EventPointer ={
@@ -1000,7 +1001,7 @@ export const convertToArticles: ConvertToArticles = (page, topZaps) => {
             client: (m.tags?.find((t: string[]) => t[0] === 'client') || [])[1],
             currentParticipants: parseInt((m.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
             pubkey: m.pubkey,
-            hosts: (m.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
+            hosts: (m.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
             participants: (m.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
           };
 
@@ -1165,7 +1166,7 @@ export const convertToPolls: ConvertToPolls = (page, topZaps) => {
             id: m.id,
             author: m.pubkey,
             kind: m.kind,
-            relays: m.tags.reduce((acc, t) => t[0] === 'r' && (t[1].startsWith('wss://' ) || t[1].startsWith('ws://')) ? [ ...acc, t[1]] : acc, []).slice(0,3),
+            relays: selectRelayTags(m.tags, 3, false),
           }
 
           const eventPointerShort: nip19.EventPointer ={
@@ -1306,7 +1307,7 @@ export const convertToPolls: ConvertToPolls = (page, topZaps) => {
             client: (m.tags?.find((t: string[]) => t[0] === 'client') || [])[1],
             currentParticipants: parseInt((m.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
             pubkey: m.pubkey,
-            hosts: (m.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
+            hosts: (m.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
             participants: (m.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
           };
 
@@ -1346,7 +1347,7 @@ export const convertToPolls: ConvertToPolls = (page, topZaps) => {
       id: msg.id,
       author: msg.pubkey,
       kind: msg.kind,
-      relays: msg.tags.reduce((acc, t, i) => (t[0] === 'r' && (t[1].startsWith('wss://' ) || t[1].startsWith('ws://'))) ? [ ...acc, t[1]] : acc, []).slice(0,3),
+      relays: selectRelayTags(msg.tags, 3, false),
     }
 
     const eventPointerShort: nip19.EventPointer ={
@@ -1423,7 +1424,7 @@ export const convertToLiveEvents: ConvertToLiveEvents = (page) => {
       client: (msg.tags?.find((t: string[]) => t[0] === 'client') || [])[1],
       currentParticipants: parseInt((msg.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
       pubkey: msg.pubkey,
-      hosts: (msg.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
+      hosts: (msg.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
       participants: (msg.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
     };
   });

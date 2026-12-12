@@ -61,8 +61,9 @@ export const titleCase = (text: string) => {
   return text[0].toUpperCase() + text.slice(1).toLowerCase();
 }
 
-export const parseBolt11 = (bolt11: string) => {
-  if (!bolt11.startsWith('lnbc')) return;
+export const parseBolt11 = (bolt11?: string) => {
+  // Some zap receipts (e.g. podcast boosts) carry no bolt11 tag
+  if (!bolt11 || !bolt11.startsWith('lnbc')) return;
 
   let digits: string[] = [];
   let unit: string = '';
@@ -102,6 +103,25 @@ export const parseBolt11 = (bolt11: string) => {
   }
 
   return amount;
+}
+
+// Amount of a zap receipt in sats: from its bolt11 invoice, else from the
+// `amount` tag (msats) of the zap request (NIP-57), else from an `amount` tag
+// on the receipt itself. Receipts without an invoice (e.g. podcast boosts)
+// rely on these fallbacks.
+export const zapReceiptAmount = (receiptTags: string[][], requestTags: string[][] = []) => {
+  const bolt11 = (receiptTags.find(t => t[0] === 'bolt11') || [])[1];
+  const fromInvoice = parseBolt11(bolt11);
+
+  if (fromInvoice) return fromInvoice;
+
+  for (const tags of [requestTags, receiptTags]) {
+    const msats = parseInt((tags.find(t => t[0] === 'amount') || [])[1] || '');
+
+    if (!isNaN(msats)) return Math.floor(msats / 1000);
+  }
+
+  return 0;
 }
 
 export const arrayMerge: <T, >(a: T[], b: T[], predicate?: (x: T, y: T) => boolean) => T[]  = (a, b, predicate = (a, b) => a === b) => {
@@ -483,13 +503,35 @@ export const isPhone = () => {
   return isIOS() || isAndroid() || window.innerWidth <= 720;
 }
 
-export const selectRelayTags = (tags: string[][], limit = 2, onlyWritable = true) =>
-  tags.reduce((acc, t) =>
-    t[0] === 'r' &&
-    (onlyWritable ? t[3] !== 'read' : true) &&
-    (t[1].startsWith('wss://') ||
-    t[1].startsWith('ws://')) ? [...acc, t[1]] : acc, []
-  ).slice(0, limit);
+// nip19 TLV entries store their length in a single byte, and the whole bech32
+// string is capped at 5000 chars, so longer relay hints would corrupt or
+// break nevent/naddr encoding.
+export const MAX_RELAY_HINT_LENGTH = 255;
+
+// Tags come from untrusted events: an `r` tag may lack a value (`["r"]`, valid
+// per NIP-01), or carry a non-string / oversized one.
+export const selectRelayTags = (tags: string[][] | undefined, limit = 2, onlyWritable = true) => {
+  if (!Array.isArray(tags)) return [];
+
+  const relays: string[] = [];
+
+  for (let i = 0; i < tags.length && relays.length < limit; i++) {
+    const t = tags[i];
+
+    if (!Array.isArray(t) || t[0] !== 'r') continue;
+    if (onlyWritable && t[3] === 'read') continue;
+
+    const url = t[1];
+
+    if (typeof url !== 'string' || url.length > MAX_RELAY_HINT_LENGTH) continue;
+
+    if (url.startsWith('wss://') || url.startsWith('ws://')) {
+      relays.push(url);
+    }
+  }
+
+  return relays;
+};
 
 
 

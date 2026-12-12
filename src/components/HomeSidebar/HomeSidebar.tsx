@@ -1,3 +1,4 @@
+import { isHexId } from '../../lib/url';
 import {
   Component,
   createEffect,
@@ -181,7 +182,7 @@ const HomeSidebar: Component< { id?: string } > = (props) => {
             currentParticipants: parseInt((event.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
             pubkey: event.pubkey,
             event: { ...event },
-            hosts: (event.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
+            hosts: (event.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
             participants: (event.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
           };
 

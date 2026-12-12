@@ -1,6 +1,6 @@
 {
   "name": "primal-web-app",
-  "version": "3.0.122",
+  "version": "3.0.134",
   "description": "",
   "scripts": {
     "start": "vite",
@@ -11,7 +11,8 @@
     "serve": "vite preview",
     "host": "vite preview --host",
     "extract": "formatjs extract",
-    "compile": "formatjs compile"
+    "compile": "formatjs compile",
+    "dev:oauth": "node scripts/oauth-dev.mjs"
   },
   "license": "MIT",
   "devDependencies": {
