@@ -8,6 +8,7 @@ import TranslateNote from '../TranslateNote/TranslateNote';
 
 import styles from './NotePrimary.module.scss';
 
+
 const NotePrimary: Component<{ note: PrimalNote, id?: string }> = (props) => {
 
   return (
