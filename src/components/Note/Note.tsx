@@ -23,6 +23,7 @@ import { addrRegexG, imageRegexG, linebreakRegex, noteRegex, urlRegexG } from '.
 import { TranslatorProvider } from '../../contexts/TranslatorContext';
 import { accountStore } from '../../stores/accountStore';
 import { useNavigate } from '@solidjs/router';
+import TranslateNote from '../TranslateNote/TranslateNote';
 
 export type NoteReactionsState = {
   bookmarks?: number,
@@ -414,6 +415,12 @@ const Note: Component<NoteProps> = (props) => {
               />
             </div>
 
+            <TranslateNote
+              note={props.note}
+              width={Math.min(598, window.innerWidth)}
+              margins={isPhone() ? 42 : 1}
+            />
+
             <div class={styles.topZaps}>
               <NoteTopZaps
                 topZaps={reactionsState.topZapsFeed}
@@ -557,6 +564,12 @@ const Note: Component<NoteProps> = (props) => {
             />
           </div>
 
+          <TranslateNote
+            note={props.note}
+            width={window.innerWidth}
+            margins={45}
+          />
+
           <NoteTopZapsCompact
             note={props.note}
             action={() => openReactionModal('zaps')}
@@ -643,6 +656,12 @@ const Note: Component<NoteProps> = (props) => {
                   footerSize="short"
                 />
               </div>
+
+              <TranslateNote
+                note={props.note}
+                width={Math.min(510, window.innerWidth - 72)}
+                margins={1}
+              />
 
               <NoteTopZapsCompact
                 note={props.note}

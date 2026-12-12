@@ -1,0 +1,41 @@
+.translateNote {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.link {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: var(--accent-links);
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:disabled {
+    color: var(--text-tertiary);
+    cursor: default;
+    text-decoration: none;
+  }
+}
+
+.status {
+  color: var(--text-tertiary);
+}
+
+.translation {
+  margin-top: 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--subtile-devider);
+}
+
+.caption {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  margin-bottom: 4px;
+}
