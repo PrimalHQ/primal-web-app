@@ -23,6 +23,7 @@ import { addrRegexG, imageRegexG, linebreakRegex, noteRegex, urlRegexG } from '.
 import { TranslatorProvider } from '../../contexts/TranslatorContext';
 import { accountStore } from '../../stores/accountStore';
 import { useNavigate } from '@solidjs/router';
+import NoteTranslationControl, { createNoteTranslation } from './NoteTranslationControl';
 
 export type NoteReactionsState = {
   bookmarks?: number,
@@ -343,6 +344,8 @@ const Note: Component<NoteProps> = (props) => {
     }
   };
 
+  const translation = createNoteTranslation(() => props.note);
+
   return (
     <Switch>
       <Match when={noteType() === 'notification'}>
@@ -408,11 +411,21 @@ const Note: Component<NoteProps> = (props) => {
 
             <div class={`${styles.message} ${bigMessageFont() ? styles.bigFont : ''}`}>
               <ParsedNote
-                note={props.note}
+                note={translation.displayedNote()}
                 width={Math.min(598, window.innerWidth)}
                 margins={isPhone() ? 42 : 1}
               />
             </div>
+
+            <NoteTranslationControl
+              content={props.note.content}
+              isTranslated={translation.isTranslated()}
+              isLoading={translation.isLoading()}
+              sourceLanguage={translation.sourceLanguage()}
+              error={translation.error()}
+              onTranslate={translation.translate}
+              onShowOriginal={translation.showOriginal}
+            />
 
             <div class={styles.topZaps}>
               <NoteTopZaps
@@ -550,12 +563,22 @@ const Note: Component<NoteProps> = (props) => {
             onClick={() => navToThread(props.note)}
           >
             <ParsedNote
-              note={props.note}
+              note={translation.displayedNote()}
               shorten={props.shorten}
               width={window.innerWidth}
               margins={45}
             />
           </div>
+
+          <NoteTranslationControl
+            content={props.note.content}
+            isTranslated={translation.isTranslated()}
+            isLoading={translation.isLoading()}
+            sourceLanguage={translation.sourceLanguage()}
+            error={translation.error()}
+            onTranslate={translation.translate}
+            onShowOriginal={translation.showOriginal}
+          />
 
           <NoteTopZapsCompact
             note={props.note}
@@ -636,13 +659,23 @@ const Note: Component<NoteProps> = (props) => {
                 }}
               >
                 <ParsedNote
-                  note={props.note}
+                  note={translation.displayedNote()}
                   shorten={props.shorten}
                   width={Math.min(510, window.innerWidth - 72)}
                   margins={1}
                   footerSize="short"
                 />
               </div>
+
+              <NoteTranslationControl
+                content={props.note.content}
+                isTranslated={translation.isTranslated()}
+                isLoading={translation.isLoading()}
+                sourceLanguage={translation.sourceLanguage()}
+                error={translation.error()}
+                onTranslate={translation.translate}
+                onShowOriginal={translation.showOriginal}
+              />
 
               <NoteTopZapsCompact
                 note={props.note}

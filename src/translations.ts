@@ -3605,3 +3605,42 @@ export const oauth = {
     },
   },
 };
+
+export const noteTranslation = {
+  translatePost: {
+    id: 'note.translation.translatePost',
+    defaultMessage: 'Translate post',
+    description: 'Action to translate a note into the user language',
+  },
+  translating: {
+    id: 'note.translation.translating',
+    defaultMessage: 'Translating...',
+    description: 'Loading label while translating a note',
+  },
+  translated: {
+    id: 'note.translation.translated',
+    defaultMessage: 'Translated',
+    description: 'Label shown when a note is translated without a detected source language',
+  },
+  translatedFrom: {
+    id: 'note.translation.translatedFrom',
+    defaultMessage: 'Translated from {language}',
+    description: 'Label shown when a note is translated from a detected source language',
+  },
+  showOriginal: {
+    id: 'note.translation.showOriginal',
+    defaultMessage: 'Show original',
+    description: 'Action to revert a translated note back to its original text',
+  },
+  failed: {
+    id: 'note.translation.failed',
+    defaultMessage: 'Translation unavailable',
+    description: 'Error message when note translation fails',
+  },
+  retry: {
+    id: 'note.translation.retry',
+    defaultMessage: 'Retry',
+    description: 'Action to retry translating a note after failure',
+  },
+};
+
