@@ -3,6 +3,7 @@ import { APP_ID, relayWorker } from "../App";
 import { Kind } from "../constants";
 import { logInfo } from "./logger";
 import { isRelayUrl } from "./url";
+import { isSocketServerUrl } from "./serverOverrides";
 import { Relay, relayInit } from "./nTools";
 import { decrypt, signEvent } from "./nostrAPI";
 import { sendMessage, subTo } from "./sockets";
@@ -195,6 +196,13 @@ export const decodeNWCUri = (uri: string) => {
 };
 
 export const isValidNWCUri = (uri: string) => decodeNWCUri(uri).pubkey.length > 0;
+
+// For a NEW wallet connection: valid, and every relay is wss:// (ws:// only to this machine).
+// Existing wallets are not re-checked, so nobody's connected wallet stops working.
+export const isSecureNWCUri = (uri: string) => {
+  const config = decodeNWCUri(uri);
+  return config.pubkey.length > 0 && config.relays.every(isSocketServerUrl);
+};
 
 export const sendNWCInfoEvent = async (nwcConfig: NWCConfig) => {
   const handleNWCInfo = (e: MessageEvent<{ type: string, event: Event }>) => {

@@ -10,7 +10,7 @@ import * as nip46 from '../../lib/nip46/nip46';
 import AdvancedSearchDialog from '../AdvancedSearch/AdvancedSearchDialog';
 import { accountStore, doAfterLogin, setLoginType, setPublicKey, showCreateAccount, showLogin } from '../../stores/accountStore';
 import { useAppContext } from '../../contexts/AppContext';
-import { decodeNWCUri } from '../../lib/wallet';
+import { decodeNWCUri, isSecureNWCUri } from '../../lib/wallet';
 
 import { useToastContext } from '../Toaster/Toaster';
 import QrCode from '../QrCode/QrCode';
@@ -68,7 +68,8 @@ const GetStartedModal: Component<{
   const offerWallet = (nwc: string) => {
     const config = decodeNWCUri(nwc);
 
-    if (!config.pubkey || config.relays.length === 0) return;
+    // Only offer a well-formed wallet connection that uses encrypted (wss://) relays.
+    if (!isSecureNWCUri(nwc) || config.relays.length === 0) return;
 
     app?.actions.openConfirmModal({
       title: 'Use wallet from your signer?',

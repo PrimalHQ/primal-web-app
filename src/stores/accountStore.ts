@@ -126,7 +126,7 @@ import { fetchPeople } from "../megaFeeds";
 import { appSigner, clearAppSigner, getAppSK, setAppSigner } from "../lib/PrimalNip46";
 import { isSignedBy } from "../lib/verify";
 import { isKeyUnlocked, lockKey } from "../lib/PrimalNostr";
-import { clearServerOverrides } from "../lib/serverOverrides";
+import { clearServerOverrides, isSocketServerUrl } from "../lib/serverOverrides";
 import { isPublicHttpsUrl, isRelayUrl } from "../lib/url";
 import { clearNWC } from "../pages/Settings/NostrWalletConnect";
 import { ConfirmDialogInfo } from "../components/ConfirmModal/ConfirmModal";
@@ -1090,6 +1090,13 @@ export const initAccountStore: AccountStore = {
   };
 
   export const addRelay = (url: string) => {
+    // New relays must be wss:// (ws:// only to this machine). Existing entries in the user's signed
+    // list are kept as they are: they may have been added on purpose in another client.
+    if (!isSocketServerUrl(url)) {
+      logWarning('Refusing to add an unencrypted relay: ', url);
+      return;
+    }
+
     const normalUrl = utils.normalizeURL(url);
 
     if (accountStore.relaySettings[normalUrl]) return;

@@ -2653,6 +2653,11 @@ export const errors = {
     defaultMessage: 'Invalid url',
     description: 'Error text for invalid url',
   },
+  insecureRelayUrl: {
+    id: 'placeholders.insecureRelayUrl',
+    defaultMessage: 'Use a secure relay address (wss://). Unencrypted ws:// relays can be read and changed by anyone on the network.',
+    description: 'Error text when a ws:// (unencrypted) relay address is entered',
+  },
   invalidServerUrl: {
       id: 'placeholders.invalidServerUrl',
       defaultMessage: 'Invalid url',

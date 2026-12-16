@@ -15,7 +15,8 @@ import { TextField } from '@kobalte/core/text-field';
 import ButtonSecondary from '../../components/Buttons/ButtonSecondary';
 import ButtonPrimary from '../../components/Buttons/ButtonPrimary';
 import { logInfo, logWarning } from '../../lib/logger';
-import { checkPrimalWalletActive, connectPrimalWalletActive, decodeNWCUri, isValidNWCUri, sendNWCInfoEvent } from '../../lib/wallet';
+import { checkPrimalWalletActive, connectPrimalWalletActive, decodeNWCUri, isSecureNWCUri, isValidNWCUri, sendNWCInfoEvent } from '../../lib/wallet';
+import { useToastContext } from '../../components/Toaster/Toaster';
 import { createStore } from 'solid-js/store';
 import { encrypt, decrypt } from '../../lib/nostrAPI';
 import { loadNWC, loadNWCActive, saveNWC, saveNWCActive } from '../../lib/localStore';
@@ -31,9 +32,10 @@ export type WalletStatus = 'inactive' | 'active' | 'connected';
 export const addNWC = async (walletName: string, url: string) => {
   if (!accountStore.publicKey) return;
 
-  // Never store a malformed wallet connection (it decides where payments go).
-  if (!isValidNWCUri(url)) {
-    logWarning('Refusing an invalid wallet connection string');
+  // Never store a malformed wallet connection (it decides where payments go), and a new one must
+  // reach its wallet over encrypted wss:// relays.
+  if (!isSecureNWCUri(url)) {
+    logWarning('Refusing an invalid or unencrypted wallet connection string');
     return;
   }
 
@@ -148,6 +150,7 @@ export const connectToNWCWallet = async (
 const NostrWalletConnect: Component = () => {
 
   const intl = useIntl();
+  const toast = useToastContext();
 
   const [openNewWallet, setOpenNewWallet] = createSignal(false);
   const [newNWC, setNewNWC] = createSignal('');
@@ -358,6 +361,12 @@ const NostrWalletConnect: Component = () => {
           </ButtonSecondary>
           <ButtonPrimary
             onClick={() => {
+              // A new wallet must be well-formed and use encrypted (wss://) relays.
+              if (!isSecureNWCUri(newNWC())) {
+                toast?.sendWarning('This wallet connection is invalid or uses an unencrypted (ws://) relay. Use a wss:// connection string.');
+                return;
+              }
+
               connectToNWCWallet(newNWCLabel(), newNWC(), updateStatus);
               addNWC(newNWCLabel(), newNWC());
               clearNewNWC();

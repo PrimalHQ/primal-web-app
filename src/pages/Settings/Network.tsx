@@ -35,6 +35,7 @@ const Network: Component = () => {
   const [recomendedRelays, setRecomendedRelays] = createStore<Relay[]>([]);
   const [confirmRemoveRelay, setConfirmRemoveRelay] = createSignal('');
   const [invalidCustomRelay, setInvalidCustomRelay] = createSignal(false);
+  const [insecureCustomRelay, setInsecureCustomRelay] = createSignal(false);
   const [invalidCachingService, setInvalidCachingService] = createSignal(false);
 
   let customRelayInput: HTMLInputElement | undefined;
@@ -80,7 +81,13 @@ const Network: Component = () => {
     try {
       const value = customRelayInput.value;
       const url = new URL(value);
-      if (!url.origin.startsWith('wss://') && !url.origin.startsWith('ws://')) {
+
+      setInsecureCustomRelay(false);
+
+      // wss:// only (ws:// just for a relay on this machine). An unencrypted relay would also end up
+      // in the published relay list, and other clients and apps would connect to it unencrypted.
+      if (!isSocketServerUrl(url.href)) {
+        setInsecureCustomRelay(url.protocol === 'ws:');
         throw(new Error('must be a wss'))
       }
 
@@ -295,7 +302,9 @@ const Network: Component = () => {
 
         <Show when={invalidCustomRelay()}>
           <div class={styles.invalidInput}>
-            {intl.formatMessage(tErrors.invalidRelayUrl)}
+            {insecureCustomRelay() ?
+              intl.formatMessage(tErrors.insecureRelayUrl) :
+              intl.formatMessage(tErrors.invalidRelayUrl)}
           </div>
         </Show>
       </div>
