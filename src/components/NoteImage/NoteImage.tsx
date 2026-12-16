@@ -219,7 +219,6 @@ const NoteImage: Component<{
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          console.log('CLICK IMAGE');
         }}
       >
         <div class={props.seeMore ? styles.seeMore : styles.hidden}>

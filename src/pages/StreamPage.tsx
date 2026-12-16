@@ -165,7 +165,6 @@ const StreamPage: Component = () => {
     }
 
     if (!data.id) {
-      console.log('SET NONE')
       setNoStream('none');
       return;
     }

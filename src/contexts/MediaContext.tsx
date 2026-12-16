@@ -1,3 +1,4 @@
+import { logWarning } from '../lib/logger';
 import { isHexId } from '../lib/url';
 import { createStore } from "solid-js/store";
 import {
@@ -186,7 +187,7 @@ export const MediaProvider = (props: { children: JSXElement }) => {
           updateStore('thumbnails', (thumbs) => ({ ...thumbs, ...mediaInfo.thumbnails }));
         }
       } catch(e) {
-        console.warn('Error updating media: ', e);
+        logWarning('Error updating media: ', e);
       }
     }
 

@@ -1,12 +1,12 @@
 import { nip19 } from "../lib/nTools";
-import { logWarning } from "./logger";
+import { logError, logInfo, logWarning } from "./logger";
 
 export const hexToNpub = (hex: string | undefined): string =>  {
 
   try {
     return hex ? nip19.npubEncode(hex) : '';
   } catch (e) {
-    console.warn(`Invalid pubkey hex ${hex}: `, e);
+    logWarning(`Invalid pubkey hex ${hex}: `, e);
     return '';
   }
 
@@ -30,7 +30,7 @@ export const npubToHex = (npub: string | undefined): string =>  {
     return hex;
 
   } catch (e) {
-    console.error('nip19 decode error');
+    logError('nip19 decode error');
     return '';
   }
 }
@@ -63,7 +63,7 @@ export const noteIdToHex = (noteId: string) => {
         break;
     }
   } catch (e) {
-    console.log('Error decoding: ', noteId, e)
+    logInfo('Error decoding: ', noteId, e)
   }
 
   return id;

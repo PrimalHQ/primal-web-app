@@ -403,7 +403,7 @@ const decryptMessages = async (contact: string, encrypted: NostrMessageEncrypted
       const content = await actualDecrypt(contact, eMsg.content);
 
       if (content === '') {
-        throw(eMsg.content);
+        throw new Error('empty decryption result');
       }
 
       const msg: DirectMessage = {
@@ -415,7 +415,7 @@ const decryptMessages = async (contact: string, encrypted: NostrMessageEncrypted
 
       newMessages.push(msg);
     } catch (e) {
-      console.warn('Falied to decrypt message: ', e);
+      logWarning('Failed to decrypt message: ', eMsg.id, e);
       continue;
     }
   }

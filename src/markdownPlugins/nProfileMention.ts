@@ -1,4 +1,5 @@
 
+import { logError } from '../lib/logger';
 import { mergeAttributes, Node, nodePasteRule, PasteRuleMatch, Range } from '@tiptap/core';
 import type { Node as ProsemirrorNode } from '@tiptap/pm/model';
 import type { MarkdownSerializerState } from 'prosemirror-markdown';
@@ -193,7 +194,7 @@ export const NProfileExtension = Node.create({
 
                   tr.replaceWith(start, end, node);
                 } catch (e) {
-                  console.error('Error applying Nostr regex conversion:', e);
+                  logError('Error applying Nostr regex conversion:', e);
                 }
               });
           }
@@ -222,7 +223,7 @@ export const NProfileExtension = Node.create({
           try {
             return makeNProfileAttrs(bech32, undefined, this.options);
           } catch (e) {
-            console.error('Error in paste rule attributes:', e);
+            logError('Error in paste rule attributes:', e);
             return {};
           }
         },
@@ -241,7 +242,7 @@ export const NProfileExtension = Node.create({
                 data: makeNProfileAttrs(match[2], undefined, this.options)
               });
             } catch (e) {
-              console.error('ERROR in paste rule matching:', e);
+              logError('ERROR in paste rule matching:', e);
             }
           }
 

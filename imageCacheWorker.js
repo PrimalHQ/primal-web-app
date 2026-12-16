@@ -5,6 +5,13 @@ const DAY = 1000 * 60 * 60 * 24;
 
 let imageToElementMap = {};
 
+// The service worker can't read the app's developer-mode setting, so it logs
+// only when running on localhost (development). Production stays silent and
+// never prints the image URLs the user is viewing.
+const devLog = (...rest) => {
+  if (self.location.hostname === 'localhost') console.warn(...rest);
+};
+
 // Install event - precache critical images
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -24,12 +31,10 @@ self.addEventListener('install', event => {
         return cache.addAll(uniqueAssetUrls);
       }
       catch (e) {
-        console.log('Error fertching manifest: ', e)
+        devLog('Error fetching manifest: ', e)
       }
     }).catch((e => {
-      if (self.location.hostname === 'localhost') {
-        console.log('Error prefetching cached images: ', e);
-      }
+      devLog('Error prefetching cached images: ', e);
     }))
   );
 });
@@ -105,11 +110,11 @@ self.addEventListener('fetch', (event) => {
             cache.put(event.request, fetchResponse.clone());
             return fetchResponse;
           }).catch(error => {
-            console.error('FAILED TO FETCH IMAGE: ', url);
+            devLog('Failed to fetch image: ', url);
           });
         });
       }).catch(error => {
-        console.error('FAILED TO OPEN IMAGE: ', url);
+        devLog('Failed to open image: ', url);
       })
     );
   }
@@ -136,14 +141,14 @@ self.addEventListener('message', event => {
             const fetchResponse = await fetch(url, { mode: 'no-cors' });
             await cache.put(url, fetchResponse);
             resolve();
-          } catch {
-            console.error('Failed to cache avatar:', url, error);
+          } catch (error) {
+            devLog('Failed to cache avatar:', url, error);
             resolve();
           }
         }
       }
       catch (e) {
-        console.error('Failed to open cache: ', e);
+        devLog('Failed to open cache: ', e);
         resolve();
       }
     }));

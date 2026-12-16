@@ -1,3 +1,4 @@
+import { logError } from './logger';
 import { Kind, settingsApp, settingsDescription } from "../constants";
 import { sendMessage } from "../sockets";
 import { NotificationGroup } from "../types/primal";
@@ -102,7 +103,7 @@ export const setLastSeen = async (
 
     return true;
   } catch (reason) {
-    console.error('Failed to set last seen: ', reason);
+    logError('Failed to set last seen: ', reason);
     return false;
   }
 

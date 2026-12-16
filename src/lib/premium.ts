@@ -1,3 +1,4 @@
+import { logError } from './logger';
 import { APP_ID } from "../App";
 import { Kind, settingsApp, settingsDescription } from "../constants";
 import { LeaderboardSort } from "../pages/Premium/PremiumLegendLeaderboard";
@@ -79,7 +80,7 @@ export const changePremiumName = async (name: string, subId: string, socket: Web
 
     return true;
   } catch (reason) {
-    console.error('Failed to upload: ', reason);
+    logError('Failed to upload: ', reason);
     return false;
   }
 }
@@ -119,7 +120,7 @@ export const getPremiumQRCode = async (pubkey: string | undefined, name: string,
 
     return true;
   } catch (reason) {
-    console.error('Failed to upload: ', reason);
+    logError('Failed to upload: ', reason);
     return false;
   }
 }
@@ -195,7 +196,7 @@ export const getLegendQRCode = async (pubkey: string | undefined, name: string, 
 
     return true;
   } catch (reason) {
-    console.error('Failed to upload: ', reason);
+    logError('Failed to upload: ', reason);
     return false;
   }
 }
@@ -265,7 +266,7 @@ export const getPremiumStatus = async (pubkey: string | undefined, subId: string
 
     return true;
   } catch (reason) {
-    console.error('Failed to upload: ', reason);
+    logError('Failed to upload: ', reason);
     return false;
   }
 }
@@ -303,7 +304,7 @@ export const getPremiumMediaStats = async (pubkey: string | undefined, subId: st
 
     return true;
   } catch (reason) {
-    console.error('Failed to fetch media stats: ', reason);
+    logError('Failed to fetch media stats: ', reason);
     return false;
   }
 }
@@ -354,7 +355,7 @@ export const getPremiumMediaList = async (pubkey: string | undefined, until: num
 
     return true;
   } catch (reason) {
-    console.error('Failed to fetch media list: ', reason);
+    logError('Failed to fetch media list: ', reason);
     return false;
   }
 }
@@ -394,7 +395,7 @@ export const deletePremiumMedia = async (pubkey: string | undefined, url: string
 
     return true;
   } catch (reason) {
-    console.error('Failed to delete media: ', reason);
+    logError('Failed to delete media: ', reason);
     return false;
   }
 }
@@ -445,7 +446,7 @@ export const getContactListHistory = async (pubkey: string | undefined, until: n
 
     return true;
   } catch (reason) {
-    console.error('Failed to fetch media list: ', reason);
+    logError('Failed to fetch media list: ', reason);
     return false;
   }
 }
@@ -485,7 +486,7 @@ export const getContentListHistory = async (pubkey: string | undefined, subId: s
 
     return true;
   } catch (reason) {
-    console.error('Failed to fetch content list: ', reason);
+    logError('Failed to fetch content list: ', reason);
     return false;
   }
 }
@@ -530,7 +531,7 @@ export const getContentDownloadData = async (pubkey: string | undefined, kinds: 
 
     return true;
   } catch (reason) {
-    console.error('Failed to fetch content download list: ', reason);
+    logError('Failed to fetch content download list: ', reason);
     return false;
   }
 }
@@ -575,7 +576,7 @@ export const startContentBroadcast = async (pubkey: string | undefined, kinds: n
 
     return true;
   } catch (reason) {
-    console.error('Failed to fetch content download list: ', reason);
+    logError('Failed to fetch content download list: ', reason);
     return false;
   }
 }
@@ -615,7 +616,7 @@ export const cancelContentBroadcast = async (pubkey: string | undefined, subId: 
 
     return true;
   } catch (reason) {
-    console.error('Failed to fetch content download list: ', reason);
+    logError('Failed to fetch content download list: ', reason);
     return false;
   }
 }
@@ -655,7 +656,7 @@ export const startListeningForContentBroadcastStaus = async (pubkey: string | un
 
     return true;
   } catch (reason) {
-    console.error('Failed to start listening to broadcast status: ', reason);
+    logError('Failed to start listening to broadcast status: ', reason);
     return false;
   }
 }
@@ -681,7 +682,7 @@ export const stopListeningForContentBroadcastStaus = async (pubkey: string | und
 
     return true;
   } catch (reason) {
-    console.error('Failed to stop listening to broadcast status: ', reason);
+    logError('Failed to stop listening to broadcast status: ', reason);
     return false;
   }
 }
@@ -733,7 +734,7 @@ export const getOrderListHistory = async (pubkey: string | undefined, until: num
 
     return true;
   } catch (reason) {
-    console.error('Failed to fetch media list: ', reason);
+    logError('Failed to fetch media list: ', reason);
     return false;
   }
 }
@@ -774,7 +775,7 @@ export const setLegendCutumization = async (pubkey: string | undefined, config: 
 
     return true;
   } catch (reason) {
-    console.error('Failed to fetch media list: ', reason);
+    logError('Failed to fetch media list: ', reason);
     return false;
   }
 }
@@ -939,7 +940,7 @@ export const initStripe = async (pubkey: string | undefined, name: string, produ
 
       return true;
     } catch (reason) {
-      console.error('Failed to upload: ', reason);
+      logError('Failed to upload: ', reason);
       return false;
     }
   });
@@ -1003,7 +1004,7 @@ export const resolveStripe = async (pubkey: string | undefined, session_id: stri
 
       return true;
     } catch (reason) {
-      console.error('Failed to upload: ', reason);
+      logError('Failed to upload: ', reason);
       return false;
     }
   });

@@ -1,3 +1,4 @@
+import { logError } from '../lib/logger';
 import { Editor, Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from 'prosemirror-state';
 import {
@@ -284,7 +285,7 @@ export const mdToHtml = async (markdown: string) => {
 
     return html;
   } catch (error) {
-    console.error('Error converting markdown to HTML:', error);
+    logError('Error converting markdown to HTML:', error);
     // Fallback to simple conversion or return original markdown
     return `<pre>${markdown}</pre>`;
   }
@@ -310,7 +311,7 @@ export const htmlToMd = (html: string): string => {
 
     return result.toString();
   } catch (error) {
-    console.error('Error converting HTML to markdown:', error);
+    logError('Error converting HTML to markdown:', error);
     // Return a sanitized version of the HTML as fallback
     return html.replace(/<[^>]*>/g, '');
   }
@@ -326,7 +327,7 @@ export const cToMd = (doc: ProsemirrorNode): string => {
     // Convert HTML to markdown
     return htmlToMd(div.innerHTML);
   } catch (error) {
-    console.error('Error converting document to markdown:', error);
+    logError('Error converting document to markdown:', error);
     return '';
   }
 }
@@ -380,7 +381,7 @@ export const MarkdownPlugin = Extension.create<MarkdownPluginOptions>({
                 return true
               }
             } catch (error) {
-              console.error('Error parsing markdown:', error)
+              logError('Error parsing markdown:', error)
             }
 
             return false

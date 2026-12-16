@@ -1,3 +1,4 @@
+import { logError } from './logger';
 import { unwrap } from "solid-js/store";
 import { Kind, settingsApp, settingsDescription } from "../constants";
 import { sendMessage } from "../sockets";
@@ -32,7 +33,7 @@ export const sendSettings = async (settings: PrimalSettings, subid: string) => {
     ]));
     return true;
   } catch (reason) {
-    console.error('Failed to send settings: ', reason);
+    logError('Failed to send settings: ', reason);
     return false;
   }
 };
@@ -58,7 +59,7 @@ export const getSettings = async (pubkey: string | undefined, subid: string) => 
 
     return true;
   } catch (reason) {
-    console.error('Failed to get settings: ', reason);
+    logError('Failed to get settings: ', reason);
     return false;
   }
 
@@ -85,7 +86,7 @@ export const getHomeSettings = async (subid: string) => {
 
     return true;
   } catch (reason) {
-    console.error('Failed to get home settings: ', reason);
+    logError('Failed to get home settings: ', reason);
     return false;
   }
 
@@ -115,7 +116,7 @@ export const setHomeSettings = async (subid: string, feeds: PrimalArticleFeed[])
 
     return true;
   } catch (reason) {
-    console.error('Failed to set settings: ', reason);
+    logError('Failed to set settings: ', reason);
     return false;
   }
 
@@ -142,7 +143,7 @@ export const getReadsSettings = async (subid: string) => {
 
     return true;
   } catch (reason) {
-    console.error('Failed to get reads settings: ', reason);
+    logError('Failed to get reads settings: ', reason);
     return false;
   }
 
@@ -172,7 +173,7 @@ export const setReadsSettings = async (subid: string, feeds: PrimalArticleFeed[]
 
     return true;
   } catch (reason) {
-    console.error('Failed to set settings: ', reason);
+    logError('Failed to set settings: ', reason);
     return false;
   }
 
@@ -209,7 +210,7 @@ export const getNWCSettings = async (subid: string) => {
 
     return true;
   } catch (reason) {
-    console.error('Failed to get nwc settings: ', reason);
+    logError('Failed to get nwc settings: ', reason);
     return false;
   }
 
@@ -239,7 +240,7 @@ export const setNWCSettings = async (subid: string, nwcSettings: { nwcList: stri
 
     return true;
   } catch (reason) {
-    console.error('Failed to set settings: ', reason);
+    logError('Failed to set settings: ', reason);
     return false;
   }
 

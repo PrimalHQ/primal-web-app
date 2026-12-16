@@ -1,3 +1,4 @@
+import { logError, logWarning } from '../../lib/logger';
 import { Component, For, Match, Setter, Show, Switch, batch, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 
 import styles from './ReadsEditor.module.scss';
@@ -464,7 +465,7 @@ const ReadsEditorEditor: Component<{
     const { padding = 32, behavior = 'instant' } = options;
 
     if (!editor || !editor.state) {
-      console.warn('No valid editor instance provided');
+      logWarning('No valid editor instance provided');
       return false;
     }
 
@@ -477,7 +478,7 @@ const ReadsEditorEditor: Component<{
       const domPositionInfo = editor.view.domAtPos(from);
 
       if (!domPositionInfo || !domPositionInfo.node) {
-        console.warn('Could not find DOM node at current position');
+        logWarning('Could not find DOM node at current position');
         return false;
       }
 
@@ -490,7 +491,7 @@ const ReadsEditorEditor: Component<{
       }
 
       if (!targetNode) {
-        console.warn('Could not determine target node');
+        logWarning('Could not determine target node');
         return false;
       }
 
@@ -527,7 +528,7 @@ const ReadsEditorEditor: Component<{
 
       return true;
     } catch (error) {
-      console.error('Error scrolling to active node:', error);
+      logError('Error scrolling to active node:', error);
       return false;
     }
   }

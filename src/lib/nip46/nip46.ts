@@ -1,3 +1,4 @@
+import { logWarning } from '../logger';
 import {
   NostrEventTemplate,
   NostrEvent,
@@ -346,7 +347,7 @@ export class BunkerSigner implements NostrSigner {
                 resolve(signer)
               }
             } catch (e) {
-              console.warn('Failed to process potential connection event', e)
+              logWarning('Failed to process potential connection event', e)
             }
           },
           onclose: () => {
@@ -380,7 +381,7 @@ export class BunkerSigner implements NostrSigner {
             if (params.onauth) {
               params.onauth(error)
             } else {
-              console.warn(
+              logWarning(
                 `nostr-tools/nip46: remote signer ${this.bp.pubkey} tried to send an "auth_url"='${error}' but there was no onauth() callback configured.`,
               )
             }

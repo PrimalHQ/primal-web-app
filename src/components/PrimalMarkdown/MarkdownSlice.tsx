@@ -1,3 +1,4 @@
+import { logError } from '../../lib/logger';
 import { Component, createEffect, createResource, createSignal, onCleanup, onMount, Suspense } from 'solid-js'
 import { editorViewOptionsCtx, Editor, rootCtx } from '@milkdown/core';
 import createFuzzySearch from '@nozbe/microfuzz';
@@ -75,7 +76,7 @@ const MarkdownSlice: Component<{
       setEditor(() => e);
 
     } catch(err) {
-      console.error('Failed init milkdown editor: ', err);
+      logError('Failed init milkdown editor: ', err);
 
       // return highlightedContent(props.content, slice, props.highlights)
     }

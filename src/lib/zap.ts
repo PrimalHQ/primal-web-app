@@ -328,7 +328,7 @@ const runZap = async ({ recipient, msats, makeTemplate, sender, nwc }: ZapRun) =
 
     return { success, event: success ? signedEvent : undefined };
   } catch (reason: any) {
-    console.error('Failed to zap: ', reason);
+    logError('Failed to zap: ', reason);
     if (!lastZapError) {
       lastZapError = typeof reason === 'string' ? reason : (reason?.message || 'Zap failed');
     }

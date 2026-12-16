@@ -1,3 +1,4 @@
+import { logWarning } from '../../../lib/logger';
 import { isUserEvent } from '../../../lib/userAction';
 import { QUICK_ZAP_CAP_DEFAULT } from '../../../constants';
 import { batch, Component, createEffect, Show } from 'solid-js';
@@ -288,7 +289,7 @@ const ArticleFooter: Component<{
         // @ts-ignore
         medZapAnimation.play();
       } catch (e) {
-        console.warn('Failed to animte zap:', e);
+        logWarning('Failed to animte zap:', e);
         onAnimDone();
       }
     }, 10);

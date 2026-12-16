@@ -1,3 +1,4 @@
+import { logError } from './logger';
 import { Kind } from "../constants";
 import { MediaVariant, PrimalNote } from "../types/primal";
 import { signEvent } from "./nostrAPI";
@@ -70,7 +71,7 @@ export const uploadMediaChunk = async (
 
     return true;
   } catch (reason) {
-    console.error('Failed to upload: ', reason);
+    logError('Failed to upload: ', reason);
     return false;
   }
 };
@@ -112,7 +113,7 @@ export const uploadMediaCancel = async (
 
     return true;
   } catch (reason) {
-    console.error('Failed to cancel upload: ', reason);
+    logError('Failed to cancel upload: ', reason);
     return false;
   }
 };
@@ -157,7 +158,7 @@ export const uploadMediaConfirm = async (
 
     return true;
   } catch (reason) {
-    console.error('Failed to complete upload: ', reason);
+    logError('Failed to complete upload: ', reason);
     return false;
   }
 };

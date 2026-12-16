@@ -95,7 +95,10 @@ const App: Component = () => {
       }
     });
 
-    relayWorker.postMessage({type: 'INIT'});
+    // The worker can't read localStorage, so it is told whether dev mode is on.
+    let devMode = false;
+    try { devMode = localStorage.getItem('devMode') === 'true'; } catch {}
+    relayWorker.postMessage({type: 'INIT', devMode});
   }
 
   createEffect(on(() => accountStore.eventQueueRetry, (countdown) => {

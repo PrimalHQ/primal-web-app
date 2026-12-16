@@ -8,7 +8,16 @@ type WorkerMessageType = {
   eventData?: { event: NostrRelaySignedEvent, relays: string[], hintRelays?: string[] },
   relays?: string[],
   nwcData?: { event: NostrRelaySignedEvent, nwcConfig: NWCConfig },
+  devMode?: boolean,
 }
+
+// Set from the INIT message: workers can't read localStorage, so the app
+// tells the worker whether developer mode is on. Logs stay silent otherwise.
+let devMode = false;
+
+const logWarning = (...rest: any[]) => {
+  if (devMode) console.warn(...rest);
+};
 
 // @ts-ignore
 let relayPool: SimplePool | undefined;
@@ -16,6 +25,10 @@ let relayPool: SimplePool | undefined;
 // TODO: MAKE THIS A GLOBAL WORKER THAT HANDLES RELAY POOLS
 self.addEventListener('message', (e: MessageEvent<WorkerMessageType>) => {
   const { type, eventData, relays, nwcData } = e.data;
+
+  if (type === 'INIT') {
+    devMode = e.data.devMode === true;
+  }
 
   if (type === 'INIT' || !relayPool) {
     // @ts-ignore
@@ -26,9 +39,11 @@ self.addEventListener('message', (e: MessageEvent<WorkerMessageType>) => {
     for (let i=0; i < relays.length; i++) {
       const url = relays[i];
       try {
-        relayPool.ensureRelay(url).then(r => self.postMessage({ type: 'RELAY_OPENED', relay: r.url }));
+        relayPool.ensureRelay(url)
+          .then(r => self.postMessage({ type: 'RELAY_OPENED', relay: r.url }))
+          .catch(e => logWarning('Failed to open relay: ', url, e));
       } catch (e) {
-        console.log('FAILED TO OPEN RELAY: ', e);
+        logWarning('Failed to open relay: ', url, e);
       }
     }
   }
@@ -134,7 +149,7 @@ self.addEventListener('message', (e: MessageEvent<WorkerMessageType>) => {
       self.postMessage({ type: 'DEQUE_EVENT', event });
     }).catch(reason => {
       if (reason instanceof AggregateError) {
-        console.log('Failed to publish the event: ', reason);
+        logWarning('Failed to publish the event: ', reason);
 
         const shouldRetry = reason.errors.some(e => e.message.startsWith('rate-limited:') || e.message.startsWith('error:'));
 

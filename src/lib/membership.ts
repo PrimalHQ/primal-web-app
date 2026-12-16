@@ -51,7 +51,7 @@ export const getMembershipStatus = async (pubkey: string | undefined, subId: str
 
     return true;
   } catch (reason) {
-    console.error('Failed to upload: ', reason);
+    logError('Failed to upload: ', reason);
     return false;
   }
 }

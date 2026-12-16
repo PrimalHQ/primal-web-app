@@ -1,3 +1,4 @@
+import { logError } from './logger';
 import { Kind, settingsApp, settingsDescription } from "../constants";
 import { sendMessage } from "../sockets";
 import { UserRelation } from "../types/primal";
@@ -42,7 +43,7 @@ export const resetMessageCount = async (sender: string, subid: string) => {
     ]));
     return true;
   } catch (reason) {
-    console.error('Failed to reset message count: ', reason);
+    logError('Failed to reset message count: ', reason);
     return false;
   }
 }
@@ -131,7 +132,7 @@ export const markAllAsRead = async (subid: string) => {
 
     return true;
   } catch (reason) {
-    console.error('Failed to mark as read: ', reason);
+    logError('Failed to mark as read: ', reason);
     return false;
   }
 }
