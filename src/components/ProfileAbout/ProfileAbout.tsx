@@ -9,7 +9,7 @@ import { isInterpunction, isUrl, isUserMention, isHashtag } from '../../lib/note
 import { httpIndex, safeUrl } from '../../lib/url';
 import { getUserProfiles } from '../../lib/profile';
 import { subsTo } from '../../sockets';
-import { userName, truncateNpub } from '../../stores/profile';
+import { userName, truncateNpub, parseUserMetadata } from '../../stores/profile';
 import { NostrUserContent } from '../../types/primal';
 import MentionedUserLink from '../Note/MentionedUserLink/MentionedUserLink';
 import { NoteContent } from '../ParsedNote/ParsedNote';
@@ -266,7 +266,8 @@ const ProfileAbout: Component<{about: string | undefined, onParseComplete?: () =
 
         if (content?.kind === Kind.Metadata) {
           const user = content as NostrUserContent;
-          const profile = JSON.parse(user.content);
+          // A kind 0 can hold any JSON: take only string fields from an object.
+          const profile = parseUserMetadata(user.content);
 
           setUsersMentionedInAbout(() => ({[user.pubkey]: ({ ...profile })}));
         }

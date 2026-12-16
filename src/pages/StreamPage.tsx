@@ -1,3 +1,4 @@
+import SafeFor from '../components/SafeFor/SafeFor';
 import { batch, Component, createEffect, createSignal, For, Match, on, onCleanup, Show, Switch } from 'solid-js';
 
 import styles from './StreamPage.module.scss';
@@ -282,7 +283,8 @@ const StreamPage: Component = () => {
           zapEvent = { tags: [] };
         }
 
-        const tagPks = zapEvent.tags.reduce(
+        // A receipt without a (valid) description has no tags to read.
+        const tagPks = (Array.isArray(zapEvent?.tags) ? zapEvent.tags : []).reduce(
           (acc1: string[], t: string[]) => {
             if (t[0] === 'p' && !acc1.includes(t[1])) {
               return [...acc1, t[1]];
@@ -1350,9 +1352,9 @@ const StreamPage: Component = () => {
             </Match>
 
             <Match when={initialLoadDone()}>
-              <For each={events.slice(0, chatMessageLimit())}>
+              <SafeFor each={events.slice(0, chatMessageLimit())}>
                 {event => renderEvent(event)}
-              </For>
+              </SafeFor>
 
               <Paginator
                 loadNextPage={() => {

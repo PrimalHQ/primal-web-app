@@ -1,5 +1,6 @@
 import { unwrap } from "solid-js/store";
-import { abortAllPendingEvents, accountStore, closeConfirmDialog, closeSignerUnreachableDialog, consumeAbortedEvent, dequeUnsignedEvent, enqueUnsignedEvent, logout, openConfirmDialog, openSignerUnreachableDialog, refreshQueue, updateAccountStore } from "../stores/accountStore";
+import { isSignedBy } from "./verify";
+import { abortAllPendingEvents, promptSignerAccountSwitch, accountStore, closeConfirmDialog, closeSignerUnreachableDialog, consumeAbortedEvent, dequeUnsignedEvent, enqueUnsignedEvent, logout, openConfirmDialog, openSignerUnreachableDialog, refreshQueue, updateAccountStore } from "../stores/accountStore";
 import {
   NostrExtension,
   NostrRelayEvent,
@@ -198,6 +199,33 @@ export const timeoutPromiseResolve = (timeout = 8_000) => {
   });
 }
 
+const sameTags = (a: string[][], b: string[][]) =>
+  a.length === b.length && a.every((t, i) => Array.isArray(b[i]) && t.length === b[i].length && t.every((v, j) => v === b[i][j]));
+
+// Throws unless `signed` is a valid signature, by the logged-in account, over the requested event:
+// same kind, content and created_at, and the requested tags (a signer may only append tags).
+const checkSignedEvent = (requested: NostrRelayEvent, signed: NostrRelaySignedEvent | undefined) => {
+  if (!signed || typeof signed !== 'object') throw('signer_mismatch');
+
+  if (!isSignedBy(signed, signed.pubkey)) throw('signer_mismatch');
+
+  if (signed.pubkey !== accountStore.publicKey) {
+    promptSignerAccountSwitch(signed.pubkey);
+    throw('signer_account_mismatch');
+  }
+
+  const requestedTags = (requested.tags || []) as string[][];
+
+  if (
+    signed.kind !== requested.kind ||
+    signed.content !== requested.content ||
+    (requested.created_at !== undefined && signed.created_at !== requested.created_at) ||
+    !sameTags(requestedTags, (signed.tags || []).slice(0, requestedTags.length))
+  ) {
+    throw('signer_mismatch');
+  }
+};
+
 export const signEvent = async (e: NostrRelayEvent, opts?: { isRead?: boolean, onAbort?: () => void }) => {
   let event = {...e};
   const tempId = event.id || `${uuidv4()}`;
@@ -219,6 +247,10 @@ export const signEvent = async (e: NostrRelayEvent, opts?: { isRead?: boolean, o
 
         updateAccountStore('signerTimeout', false);
 
+        // Never publish what the signer returns unchecked: it must be a valid signature by the
+        // logged-in account over exactly the event we asked to sign.
+        checkSignedEvent(unwrap(event), signed);
+
         // The user aborted this event while this signing was in flight (e.g. the
         // signer reconnected just after Abort). Forget it: don't broadcast.
         if (consumeAbortedEvent(tempId)) {
@@ -237,6 +269,11 @@ export const signEvent = async (e: NostrRelayEvent, opts?: { isRead?: boolean, o
     // Aborted after a successful sign — already forgotten above; don't re-queue
     // or reopen the dialog.
     if (reason === 'event_aborted') {
+      throw(reason);
+    }
+
+    if (reason === 'signer_mismatch' || reason === 'signer_account_mismatch') {
+      dequeUnsignedEvent(unwrap(event), tempId);
       throw(reason);
     }
 

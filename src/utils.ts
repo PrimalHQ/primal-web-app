@@ -6,6 +6,7 @@ import { isAndroid } from '@kobalte/utils';
 import { BlossomClient, SignedEvent, BlobDescriptor, fetchWithTimeout } from "blossom-client-sdk";
 import { signEvent } from './lib/nostrAPI';
 import { logWarning } from './lib/logger';
+import { isPublicRelayUrl } from './lib/url';
 
 let debounceTimer: number = 0;
 
@@ -525,7 +526,9 @@ export const selectRelayTags = (tags: string[][] | undefined, limit = 2, onlyWri
 
     if (typeof url !== 'string' || url.length > MAX_RELAY_HINT_LENGTH) continue;
 
-    if (url.startsWith('wss://') || url.startsWith('ws://')) {
+    // These become relay hints in nevents others will publish to (e.g. when quoting): public
+    // wss:// relays only, never loopback, private-network or local names.
+    if (isPublicRelayUrl(url)) {
       relays.push(url);
     }
   }

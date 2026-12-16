@@ -1,3 +1,4 @@
+import { isPrimalNip05 } from '../../lib/profile';
 import { Component, createEffect, createSignal } from 'solid-js';
 import { MenuItem, NostrNoteContent } from '../../types/primal';
 
@@ -198,8 +199,7 @@ const LiveStreamContextMenu: Component<{
   });
 
   const isVerifiedByPrimal = () => {
-    return props.data && !!props.data?.streamAuthor.nip05 &&
-      props.data?.streamAuthor.nip05.endsWith('primal.net');
+    return props.data && isPrimalNip05(props.data?.streamAuthor?.nip05);
   }
 
   const streamContextForEveryone: () => MenuItem[] = () => {

@@ -1,3 +1,4 @@
+import SafeFor from '../../components/SafeFor/SafeFor';
 import { Component, For, onMount } from 'solid-js';
 import styles from './Explore.module.scss';
 import { useExploreContext } from '../../contexts/ExploreContext';
@@ -72,13 +73,13 @@ const ExploreMedia: Component<{ open?: boolean }> = (props) => {
   return (
     <div class={styles.exploreMedia}>
       <div class={styles.galleryGrid}>
-        <For each={galleryImages()}>
+        <SafeFor each={galleryImages()}>
           {(note) => (
             <A href={noteLinkId(note)} class={styles.missingImage}>
               <NoteGallery note={note} imgWidth={120} />
             </A>
           )}
-        </For>
+        </SafeFor>
         <Paginator
           isSmall={true}
           loadNextPage={getNextMediaPage}

@@ -1,4 +1,5 @@
-import { nip05, nip19, verifyEvent } from "../lib/nTools";
+import { nip05, nip19 } from "../lib/nTools";
+import { isSignedBy } from "./verify";
 import { Kind, minKnownProfiles, settingsApp, settingsDescription } from "../constants";
 import { sendMessage, subsTo } from "../sockets";
 import { userName } from "../stores/profile";
@@ -46,16 +47,8 @@ export const getUserProfileInfo = (pubkey: string | undefined, user_pubkey: stri
 
 // True if the event is a kind 0 signed by `pubkey` itself. Profiles that come from the cache server
 // are not trusted on their own: the cache could rewrite any field (e.g. the lightning address).
-export const isSignedMetadataOf = (event: NostrUserContent | undefined, pubkey: string | undefined): event is NostrUserContent => {
-  if (!event || !pubkey || event.kind !== Kind.Metadata || event.pubkey !== pubkey) return false;
-
-  try {
-    // @ts-ignore NostrUserContent is a signed event; verifyEvent also checks the id.
-    return verifyEvent({ ...event, created_at: event.created_at || 0 });
-  } catch {
-    return false;
-  }
-};
+export const isSignedMetadataOf = (event: NostrUserContent | undefined, pubkey: string | undefined): event is NostrUserContent =>
+  isSignedBy(event, pubkey, Kind.Metadata);
 
 // Fetches the user's kind 0 and returns the newest one that is validly signed by that user,
 // or undefined if there is none (or the cache doesn't answer within `timeout`).
@@ -240,12 +233,35 @@ export const fetchKnownProfiles: (vanityName: string) => Promise<VanityProfiles>
   }
 };
 
+// The name part of a NIP-05 address at exactly primal.net (case-insensitive), or undefined.
+// A suffix test would also accept look-alike domains such as x@evilprimal.net.
+export const primalNameOf = (nip05: unknown) => {
+  if (typeof nip05 !== 'string') return undefined;
+
+  const at = nip05.lastIndexOf('@');
+  if (at < 1 || nip05.slice(at + 1).toLowerCase() !== 'primal.net') return undefined;
+
+  return nip05.slice(0, at).toLowerCase();
+};
+
+export const isPrimalNip05 = (nip05: unknown) => primalNameOf(nip05) !== undefined;
+
+// True if the user's NIP-05 is <name>@primal.net and Primal lists that name for this pubkey
+// (the app's verifiedUsers map: pubkey -> Primal name).
+export const isPrimalVerified = (user: { pubkey?: string, nip05?: string } | undefined, verifiedUsers: Record<string, string> | undefined) => {
+  const name = primalNameOf(user?.nip05);
+  if (!name || !user?.pubkey || !verifiedUsers) return false;
+
+  const listed = verifiedUsers[user.pubkey];
+  return typeof listed === 'string' && listed.toLowerCase() === name;
+};
+
 export const isVerifiedByPrimal = async (user: PrimalUser | undefined) => {
   const nip05 = user?.nip05;
 
   const isVerified = await checkVerification(user);
 
-  return isVerified && nip05 && nip05.endsWith && nip05.endsWith('primal.net');
+  return !!isVerified && isPrimalNip05(nip05);
 }
 
 export const checkVerification: (user: PrimalUser | undefined) => Promise<boolean> = async (user: PrimalUser | undefined) => {

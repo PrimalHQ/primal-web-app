@@ -1,5 +1,5 @@
 import { useIntl } from '@cookbook/solid-intl';
-import { Component, createEffect, createSignal, Match, Show, Switch } from 'solid-js';
+import { Component, createEffect, createSignal, Match, onCleanup, Show, Switch } from 'solid-js';
 
 import { login as tLogin } from '../../translations';
 
@@ -9,7 +9,7 @@ import ButtonPrimary from '../Buttons/ButtonPrimary';
 import { nip19, nip46, SimplePool } from '../../lib/nTools';
 import { storeSec } from '../../lib/localStore';
 import AdvancedSearchDialog from '../AdvancedSearch/AdvancedSearchDialog';
-import { doAfterLogin, loginUsingExtension, loginUsingLocalNsec, loginUsingNpub, setLoginType, setPublicKey, setSec } from '../../stores/accountStore';
+import { accountStore, doAfterLogin, loginUsingExtension, loginUsingLocalNsec, loginUsingNpub, setLoginType, setPublicKey, setSec } from '../../stores/accountStore';
 import { Tabs } from '@kobalte/core/tabs';
 
 import { useToastContext } from '../Toaster/Toaster';
@@ -142,15 +142,31 @@ const LoginModal: Component<{
   };
 
   let pool: SimplePool | undefined;
-  let signer: nip46.BunkerSigner | undefined;
+
+  // The pending QR (nostrconnect) handshake. It ends when the modal closes or the QR tab is left:
+  // otherwise anyone who saw the QR code could still log this browser into their own account.
+  let handshake: AbortController | undefined;
+  let handshakeId = 0;
+
+  const stopHandshake = () => {
+    handshake?.abort();
+    handshake = undefined;
+    handshakeId++;
+  };
+
+  onCleanup(stopHandshake);
 
   createEffect(() => {
     if (!props.open) {
-      signer = undefined;
+      stopHandshake();
       setTimeout(() => {
         setActiveTab('extension');
       }, 200);
     }
+  });
+
+  createEffect(() => {
+    if (activeTab() !== 'simple') stopHandshake();
   });
 
   createEffect(() => {
@@ -177,8 +193,23 @@ const LoginModal: Component<{
   });
 
   const setupSigner = async () => {
+    // One handshake at a time: a new one replaces (and cancels) any earlier one.
+    stopHandshake();
+
+    const controller = new AbortController();
+    const id = handshakeId;
+    handshake = controller;
+
+    // Still the handshake the user is looking at, and nobody logged in meanwhile.
+    const isCurrent = () =>
+      id === handshakeId && !controller.signal.aborted && props.open && activeTab() === 'simple' && !accountStore.publicKey;
+
+    let signer: nip46.BunkerSigner | undefined;
+
     try {
-      generateAppKeys();
+      // A fresh client key and secret for each QR code (never while a remote-signer session is
+      // in use: that session relies on the current key).
+      generateAppKeys({ reset: accountStore.loginType !== 'nip46' });
       const cUrl = generateClientConnectionUrl();
 
       if (cUrl.length === 0) return;
@@ -189,20 +220,33 @@ const LoginModal: Component<{
 
       if (!sec) return;
 
-      if (!signer) {
-        pool = new SimplePool();
-        signer = await nip46.BunkerSigner.fromURI(sec, cUrl, { pool });
+      pool = new SimplePool();
+      signer = await nip46.BunkerSigner.fromURI(sec, cUrl, { pool, signal: controller.signal });
+
+      const pk = await signer.getPublicKey();
+
+      if (!isCurrent()) {
+        signer.close();
+        return;
       }
 
       storeBunker(signer);
-      const pk = await signer.getPublicKey();
+      localStorage.removeItem('clientConnectionUrl');
 
       setLoginType('nip46');
       setPublicKey(pk);
       doAfterLogin(pk);
 
       props.onAbort && props.onAbort();
-    } catch (reason) {
+    } catch (reason: any) {
+      try { signer?.close(); } catch (e) { /* not open */ }
+
+      // The code expired while the QR tab is still shown: show a new one.
+      if (`${reason?.message || reason}`.startsWith('Connection timed out') && isCurrent()) {
+        setupSigner();
+        return;
+      }
+
       logWarning('Failed to setup signer: ', reason)
     }
   }

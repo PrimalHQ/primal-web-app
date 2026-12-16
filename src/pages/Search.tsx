@@ -1,3 +1,4 @@
+import SafeFor from '../components/SafeFor/SafeFor';
 import {
   Component,
   createEffect,
@@ -100,7 +101,7 @@ const Search: Component = () => {
               </div>
             }
           >
-            <For each={search?.notes} >
+            <SafeFor each={search?.notes} >
               {note => <Note
                 note={note}
                 shorten={true}
@@ -108,7 +109,7 @@ const Search: Component = () => {
                   search?.actions.removeEvent(id, 'notes');
                 }}
               />}
-            </For>
+            </SafeFor>
           </Show>
         </Show>
         <Paginator

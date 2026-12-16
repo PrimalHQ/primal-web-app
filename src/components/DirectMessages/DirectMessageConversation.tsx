@@ -1,3 +1,4 @@
+import SafeFor from '../SafeFor/SafeFor';
 import { Component, For, Show } from 'solid-js';
 import { hookForDev } from '../../lib/devTools';
 
@@ -21,7 +22,7 @@ const DirectMessageConversation: Component<{
     <div class={styles.conversation}>
       <Show when={!dms?.isFetchingMessages}>
         <div class={styles.messages} ref={conversationHolder}>
-          <For each={props.messages}>
+          <SafeFor each={props.messages}>
             {(message, index) => (
               <DirectMessageContent
                 previousMessage={props.messages[index()-1]}
@@ -30,7 +31,7 @@ const DirectMessageConversation: Component<{
                 message={message}
               />
             )}
-          </For>
+          </SafeFor>
           <Paginator
             loadNextPage={dms?.actions.getConversationNextPage}
             isSmall={true}

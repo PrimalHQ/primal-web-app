@@ -1,3 +1,4 @@
+import SafeFor from '../SafeFor/SafeFor';
 import { useIntl } from "@cookbook/solid-intl";
 import { Tabs } from "@kobalte/core/tabs";
 import { A, useLocation, useNavigate } from "@solidjs/router";
@@ -399,7 +400,7 @@ const ProfileTabs: Component<{
 
                   <Show when={profile && profile.articles.length > 0}>
                     <div>
-                      <For each={profile?.articles}>
+                      <SafeFor each={profile?.articles}>
                         {article => (
                           <div class="animated">
                             <ArticlePreview
@@ -411,7 +412,7 @@ const ProfileTabs: Component<{
                             />
                           </div>
                         )}
-                      </For>
+                      </SafeFor>
                       <Paginator
                         loadNextPage={() => {
                           profile?.actions.getProfileMegaFeedNextPage(props.profileKey, 'reads');
@@ -479,7 +480,7 @@ const ProfileTabs: Component<{
 
                   <Show when={profile && profile.notes.length > 0}>
                     <div>
-                      <For each={profile?.notes}>
+                      <SafeFor each={profile?.notes}>
                         {note => (
                           <Switch>
                             <Match when={note.msg.kind === Kind.Text}>
@@ -519,7 +520,7 @@ const ProfileTabs: Component<{
                             </Match>
                           </Switch>
                         )}
-                      </For>
+                      </SafeFor>
                       <Paginator
                         loadNextPage={() => {
                           profile?.actions.getProfileMegaFeedNextPage(props.profileKey, 'notes');
@@ -587,7 +588,7 @@ const ProfileTabs: Component<{
 
                   <Show when={profile && profile.replies.length > 0}>
                     <div>
-                      <For each={profile?.replies}>
+                      <SafeFor each={profile?.replies}>
                         {reply => (
                           <Switch>
                             <Match when={reply.msg.kind === Kind.Text}>
@@ -623,7 +624,7 @@ const ProfileTabs: Component<{
                             </Match>
                           </Switch>
                         )}
-                      </For>
+                      </SafeFor>
                       <Paginator
                         loadNextPage={() => {
                           profile?.actions.getProfileMegaFeedNextPage(props.profileKey, 'replies');
@@ -689,7 +690,7 @@ const ProfileTabs: Component<{
 
                   <Show when={profile && profile.gallery.length > 0}>
                     <div class={styles.galleryGrid}>
-                      <For each={galleryImages()}>
+                      <SafeFor each={galleryImages()}>
                         {(note) => (
                           <Switch>
                             <Match when={hasImages(note)}>
@@ -702,7 +703,7 @@ const ProfileTabs: Component<{
                             </Match>
                           </Switch>
                         )}
-                      </For>
+                      </SafeFor>
                     </div>
                     <Paginator
                       loadNextPage={() => {
@@ -742,7 +743,7 @@ const ProfileTabs: Component<{
 
               <Show when={profile && profile.zaps.length > 0}>
                 <div class={styles.profileZaps}>
-                  <For each={profile?.zaps}>
+                  <SafeFor each={profile?.zaps}>
                     {zap =>
                       <div class="animated">
                         <ProfileNoteZap
@@ -751,7 +752,7 @@ const ProfileTabs: Component<{
                         />
                       </div>
                     }
-                  </For>
+                  </SafeFor>
                   <Paginator loadNextPage={profile?.actions.fetchNextZapsPage} isSmall={true} />
                 </div>
               </Show>

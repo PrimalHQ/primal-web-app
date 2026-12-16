@@ -1,3 +1,4 @@
+import { isPrimalVerified } from '../../../lib/profile';
 import { Component, createEffect, createSignal, Show } from 'solid-js';
 import { PrimalNote, PrimalUserPoll } from '../../../types/primal';
 
@@ -48,8 +49,7 @@ const NoteHeader: Component<{
   });
 
   const isVerifiedByPrimal = () => {
-    return !!props.note?.user.nip05 &&
-      props.note?.user.nip05.endsWith('primal.net');
+    return isPrimalVerified(props.note?.user, app?.verifiedUsers);
   }
 
   return (

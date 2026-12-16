@@ -1,3 +1,4 @@
+import { isPrimalNip05 } from '../../lib/profile';
 import { Component, createEffect, createSignal, JSX,  JSXElement,  onMount, Show } from "solid-js";
 import styles from "./NostrImage.module.scss";
 import { generatePrivateKey } from "../../lib/nTools";
@@ -113,7 +114,7 @@ const NostrImage: Component<{
   }
 
   const isVerifiedByPrimal = () => {
-    return !!author()?.nip05 && author()?.nip05.endsWith('primal.net');
+    return isPrimalNip05(author()?.nip05);
   }
 
   return (

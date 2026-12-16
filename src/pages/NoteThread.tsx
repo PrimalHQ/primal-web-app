@@ -1,3 +1,4 @@
+import SafeFor from '../components/SafeFor/SafeFor';
 import { Component, createEffect, createMemo, For, Match, onCleanup, Show, Switch } from 'solid-js';
 import Note from '../components/Note/Note';
 import styles from './NoteThread.module.scss';
@@ -259,7 +260,7 @@ const NoteThread: Component<{ noteId: string }> = (props) => {
           >
             <div>
               <div class={styles.parentsHolder}>
-                <For each={parentNotes()}>
+                <SafeFor each={parentNotes()}>
                   {note =>
                     <Switch>
                       <Match when={note?.msg.kind === Kind.Text}>
@@ -286,7 +287,7 @@ const NoteThread: Component<{ noteId: string }> = (props) => {
                       </Match>
                     </Switch>
                   }
-                </For>
+                </SafeFor>
               </div>
 
               <Show
@@ -341,7 +342,7 @@ const NoteThread: Component<{ noteId: string }> = (props) => {
               </Show>
 
               <div class={styles.repliesHolder} ref={repliesHolder}>
-                <For each={replyNotes()}>
+                <SafeFor each={replyNotes()}>
                   {note =>
                     <div class="animated">
                       <Switch>
@@ -370,7 +371,7 @@ const NoteThread: Component<{ noteId: string }> = (props) => {
                       </Switch>
                     </div>
                   }
-                </For>
+                </SafeFor>
               </div>
             </div>
           </Show>

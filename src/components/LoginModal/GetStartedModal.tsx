@@ -1,5 +1,5 @@
 import { useIntl } from '@cookbook/solid-intl';
-import { Component, createEffect, createSignal, Show, } from 'solid-js';
+import { Component, createEffect, createSignal, onCleanup, Show, } from 'solid-js';
 
 import { login as tLogin } from '../../translations';
 
@@ -8,7 +8,9 @@ import { hookForDev } from '../../lib/devTools';
 import { SimplePool } from '../../lib/nTools';
 import * as nip46 from '../../lib/nip46/nip46';
 import AdvancedSearchDialog from '../AdvancedSearch/AdvancedSearchDialog';
-import { doAfterLogin, setLoginType, setPublicKey, showCreateAccount, showLogin } from '../../stores/accountStore';
+import { accountStore, doAfterLogin, setLoginType, setPublicKey, showCreateAccount, showLogin } from '../../stores/accountStore';
+import { useAppContext } from '../../contexts/AppContext';
+import { decodeNWCUri } from '../../lib/wallet';
 
 import { useToastContext } from '../Toaster/Toaster';
 import QrCode from '../QrCode/QrCode';
@@ -40,16 +42,47 @@ const GetStartedModal: Component<{
     props.onAbort && props.onAbort();
   }
 
-  let pool: SimplePool | undefined;
-  let signer: nip46.BunkerSigner | undefined;
+  const app = useAppContext();
 
-  let nwc: string | undefined;
+  let pool: SimplePool | undefined;
+
+  // The pending QR (nostrconnect) handshake. Closing the modal must end it: otherwise anyone who saw
+  // the QR code could still log this browser into their own account minutes later.
+  let handshake: AbortController | undefined;
+  let handshakeId = 0;
+
+  const stopHandshake = () => {
+    handshake?.abort();
+    handshake = undefined;
+    handshakeId++;
+  };
 
   createEffect(() => {
     if (!props.open) {
-      signer = undefined;
+      stopHandshake();
     }
   });
+
+  onCleanup(stopHandshake);
+
+  const offerWallet = (nwc: string) => {
+    const config = decodeNWCUri(nwc);
+
+    if (!config.pubkey || config.relays.length === 0) return;
+
+    app?.actions.openConfirmModal({
+      title: 'Use wallet from your signer?',
+      description: `Your signer offered a wallet connection (relay ${config.relays.join(', ')}). Connect it to Primal?`,
+      confirmLabel: 'Connect wallet',
+      abortLabel: 'Not now',
+      onConfirm: () => {
+        addNWC(primalRemoteWalletLabel, nwc);
+        connectToNWCWallet(primalRemoteWalletLabel, nwc);
+        app?.actions.closeConfirmModal();
+      },
+      onAbort: () => app?.actions.closeConfirmModal(),
+    });
+  };
 
   createEffect(() => {
     if (!props.open) return;
@@ -61,8 +94,23 @@ const GetStartedModal: Component<{
   });
 
   const setupSigner = async () => {
+    // One handshake per open: a new one replaces (and cancels) any earlier one.
+    stopHandshake();
+
+    const controller = new AbortController();
+    const id = handshakeId;
+    handshake = controller;
+
+    // Still the handshake the user is looking at, and nobody logged in meanwhile.
+    const isCurrent = () =>
+      id === handshakeId && !controller.signal.aborted && props.open && !accountStore.publicKey;
+
+    let signer: nip46.BunkerSigner | undefined;
+
     try {
-      generateAppKeys();
+      // A fresh client key and secret for each QR code (never while a remote-signer session is
+      // in use: that session relies on the current key).
+      generateAppKeys({ reset: accountStore.loginType !== 'nip46' });
       const cUrl = generateClientConnectionUrl();
 
       if (cUrl.length === 0) return;
@@ -73,25 +121,42 @@ const GetStartedModal: Component<{
 
       if (!sec) return;
 
-      if (!signer) {
-        pool = new SimplePool();
-        signer = await nip46.BunkerSigner.fromURI(sec, cUrl, { pool, setNWC: (n) => nwc= n, });
+      let offeredNWC: string | undefined;
+
+      pool = new SimplePool();
+      signer = await nip46.BunkerSigner.fromURI(sec, cUrl, {
+        pool,
+        signal: controller.signal,
+        setNWC: (n) => offeredNWC = n,
+      });
+
+      const pk = await signer.getPublicKey();
+
+      if (!isCurrent()) {
+        signer.close();
+        return;
       }
 
       storeBunker(signer);
-      const pk = await signer.getPublicKey();
+      localStorage.removeItem('clientConnectionUrl');
 
       setLoginType('nip46');
       setPublicKey(pk);
       doAfterLogin(pk);
 
-      if (nwc) {
-        addNWC(primalRemoteWalletLabel, nwc);
-        connectToNWCWallet(primalRemoteWalletLabel, nwc);
-      }
+      // A wallet is only connected when the user agrees to it.
+      if (offeredNWC) offerWallet(offeredNWC);
 
       props.onAbort && props.onAbort();
-    } catch (reason) {
+    } catch (reason: any) {
+      try { signer?.close(); } catch (e) { /* not open */ }
+
+      // The code expired while the modal is still open: show a new one.
+      if (`${reason?.message || reason}`.startsWith('Connection timed out') && isCurrent()) {
+        setupSigner();
+        return;
+      }
+
       logWarning('Failed to setup signer: ', reason)
     }
   }

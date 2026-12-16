@@ -1,3 +1,4 @@
+import SafeFor from '../components/SafeFor/SafeFor';
 import { Component, createEffect, For, Show } from 'solid-js';
 import styles from './Feed.module.scss';
 import { useParams } from '@solidjs/router';
@@ -27,7 +28,7 @@ const Feed: Component<{ scope: string, timeframe: string}> = () => {
         when={explore && explore.notes.length > 0}
         fallback={<Loader />}
       >
-        <For each={explore?.notes} >
+        <SafeFor each={explore?.notes} >
           {(note) => <Note
             note={note}
             shorten={true}
@@ -35,7 +36,7 @@ const Feed: Component<{ scope: string, timeframe: string}> = () => {
               explore?.actions.removeEvent(id, 'notes');
             }}
           />}
-        </For>
+        </SafeFor>
         <Paginator loadNextPage={explore?.actions.fetchNextPage} />
       </Show>
     </div>

@@ -710,28 +710,34 @@ const DirectMessageParsedContent: Component<{
           return <A href={`/a/${nid}`}>{token}</A>
         }
 
-        const decoded = decodeIdentifier(id);
-        const reEncoded = nip19.naddrEncode({
-          // @ts-ignore
-          kind: decoded.data.kind,
-          // @ts-ignore
-          pubkey: decoded.data.pubkey,
-          // @ts-ignore
-          identifier: decoded.data.identifier || '',
-        });
-        const mentionedArticles = dms?.referecedReads;
+        // Check the type before re-encoding: a token that isn't a valid naddr (or not an naddr at
+        // all) must render as plain text, not throw and blank the conversation.
+        try {
+          const decoded = decodeIdentifier(id);
+          const mentionedArticles = dms?.referecedReads;
 
-        if (decoded.type !== 'naddr' || !mentionedArticles) {
-          return unknownMention(reEncoded);
+          if (decoded.type !== 'naddr' || !mentionedArticles) {
+            return unknownMention(id);
+          }
+
+          const address = decoded.data as nip19.AddressPointer;
+          const reEncoded = nip19.naddrEncode({
+            kind: address.kind,
+            pubkey: address.pubkey,
+            identifier: address.identifier || '',
+          });
+
+          const mention = Object.hasOwn(mentionedArticles, reEncoded) ? mentionedArticles[reEncoded] : undefined;
+
+          if (!mention) {
+            return unknownMention(id);
+          }
+
+          return renderLongFormMention(mention, index);
+        } catch (e) {
+          logError('ERROR rendering community mention', e);
+          return <>{token}</>;
         }
-
-        const mention = mentionedArticles[reEncoded];
-
-        if (!mention) {
-          return unknownMention(id);
-        }
-
-        return renderLongFormMention(mention, index);
 
       }}
     </For>

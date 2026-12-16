@@ -64,6 +64,57 @@ export const nonScriptUrl = (value: string | undefined): string | undefined => {
 
 // True for a 64 char lowercase hex string: a Nostr event id or pubkey. Tag values are arbitrary
 // strings even on signed events, so check before using one as an object key or in a path.
+// Hosts a relay or media URL taken from someone else's event must not point at: loopback, private
+// networks and local names. Literal IPs are refused outright (public relays and servers use names).
+const isPublicHostname = (hostname: string) => {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+
+  if (!host || !host.includes('.')) return false;
+  if (host.startsWith('[') || /^[0-9.]+$/.test(host) || host.includes(':')) return false;
+  if (host === 'localhost' || /\.(local|localhost|internal|lan|home|arpa)$/.test(host)) return false;
+
+  return true;
+};
+
+const parseUrl = (value: unknown) => {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 255) return undefined;
+
+  try {
+    const url = new URL(value);
+    return url.username || url.password ? undefined : url;
+  } catch {
+    return undefined;
+  }
+};
+
+// A relay URL: ws: or wss:, no credentials. For the user's own relay settings.
+export const isRelayUrl = (value: unknown): value is string => {
+  const url = parseUrl(value);
+  return !!url && (url.protocol === 'wss:' || url.protocol === 'ws:');
+};
+
+// A relay URL that is safe to connect to because someone else named it (relay hints, nevents):
+// wss: only, and a public host name.
+export const isPublicRelayUrl = (value: unknown): value is string => {
+  const url = parseUrl(value);
+  return !!url && url.protocol === 'wss:' && isPublicHostname(url.hostname);
+};
+
+// An https URL on a public host name, e.g. a Blossom server from someone else's server list.
+export const isPublicHttpsUrl = (value: unknown): value is string => {
+  const url = parseUrl(value);
+  return !!url && url.protocol === 'https:' && isPublicHostname(url.hostname);
+};
+
+// Canonical form for comparing relay URLs: lowercase scheme and host, no trailing slash on a bare host.
+export const normalizeRelayUrl = (value: string) => {
+  const url = parseUrl(value);
+  if (!url) return value;
+
+  const href = url.href;
+  return url.pathname === '/' && !url.search ? href.replace(/\/$/, '') : href;
+};
+
 export const isHexId = (value: unknown): value is string =>
   typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 

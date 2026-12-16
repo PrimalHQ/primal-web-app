@@ -14,7 +14,10 @@ import { accountStore, dequeEvent, enqueEvent, updateAccountStore } from "../sto
 import { DecodedNaddr } from "nostr-tools/lib/types/nip19";
 import { emptyMegaFeedPage, emptyMegaFeedResults, FeedPaging, MegaFeedResults, pageResolve, updateFeedPage } from "../megaFeeds";
 import { parseBolt11 } from "../utils";
-import { isOnHost } from "./url";
+import { isOnHost, isPublicRelayUrl, normalizeRelayUrl } from "./url";
+
+// At most this many relay hints from `e` tags are published to, per event.
+const MAX_HINT_RELAYS = 3;
 import { emptyUser } from "../stores/profile";
 
 const getLikesStorageKey = () => {
@@ -796,24 +799,21 @@ export const broadcastEvent = async (event: NostrRelaySignedEvent) => {
 export const sendSignedEvent = (event: NostrRelaySignedEvent, callbacks?: { success?: (event?: NostrRelaySignedEvent) => void, fail?: (event?: NostrRelaySignedEvent) => void}) => {
   const relays = [...accountStore.activeRelays];
 
-  // Relay hints fromm `e` tags
-  const hintRelayUrls = event.tags.reduce((acc, t) => {
-    if (
-      t[0] === 'e' &&
-      t[2] &&
-      t[2].length > 0 &&
-      !relays.find(r => r === t[2])
-    ) {
-      return [ ...acc, t[2] ];
-    }
+  // Relay hints from `e` tags. They come from other people's events (e.g. the relays in a quoted
+  // note's nevent), so only a few public wss:// relays are used, and only for this one publish.
+  const known = new Set(relays.map(normalizeRelayUrl));
+  const hintRelays: string[] = [];
 
-    return [...acc];
-  }, []);
+  for (const t of event.tags) {
+    if (hintRelays.length >= MAX_HINT_RELAYS) break;
+    if (t[0] !== 'e' || !isPublicRelayUrl(t[2])) continue;
 
-  const allRelays = [
-    ...relays.map(r => r),
-    ...hintRelayUrls,
-  ];
+    const url = normalizeRelayUrl(t[2]);
+    if (known.has(url)) continue;
+
+    known.add(url);
+    hintRelays.push(url);
+  }
 
   if (callbacks) {
     const onSuccess = (e: MessageEvent<{ type: string, event: NostrRelaySignedEvent, reason?: any }>) => {
@@ -836,7 +836,7 @@ export const sendSignedEvent = (event: NostrRelaySignedEvent, callbacks?: { succ
     relayWorker.addEventListener('message', onSuccess);
   }
 
-  relayWorker.postMessage({type: 'SEND_EVENT', eventData: { event: unwrap(event), relays: allRelays }});
+  relayWorker.postMessage({type: 'SEND_EVENT', eventData: { event: unwrap(event), relays, hintRelays }});
 }
 
 // onAbort reverts any optimistic UI effect the caller applied; it runs if the

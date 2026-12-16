@@ -52,6 +52,7 @@ import {
   saveFollowing,
   getStorage,
   saveMuteList,
+  saveStreamMuteList,
   readSecFromStorage,
   saveMuted,
   saveStreamMuted,
@@ -121,7 +122,9 @@ import {
   reset,
 } from "../sockets";
 import { fetchPeople } from "../megaFeeds";
-import { appSigner, getAppSK, setAppSigner } from "../lib/PrimalNip46";
+import { appSigner, clearAppSigner, getAppSK, setAppSigner } from "../lib/PrimalNip46";
+import { isSignedBy } from "../lib/verify";
+import { isPublicHttpsUrl, isRelayUrl } from "../lib/url";
 import { clearNWC } from "../pages/Settings/NostrWalletConnect";
 import { ConfirmDialogInfo } from "../components/ConfirmModal/ConfirmModal";
 import { emptyUser } from "./profile";
@@ -187,6 +190,7 @@ export type AccountStore = {
   activeNWC:string[],
   nwcList: string[][],
   blossomServers: string[],
+  blossomLoaded: boolean,
   mirrorBlossom: boolean,
   eventQueueRetry: number,
 
@@ -252,6 +256,7 @@ export const initAccountStore: AccountStore = {
   activeNWC: [],
   nwcList: [],
   blossomServers: [],
+  blossomLoaded: false,
   mirrorBlossom: false,
   followData: {
     tags: [],
@@ -289,6 +294,55 @@ export const initAccountStore: AccountStore = {
 
   export const closeConfirmDialog = () => {
     updateAccountStore('showConfirmDialog', () => false);
+  };
+
+  // True if `ev` is validly signed by the logged-in account (and of `kind`). The user's own lists
+  // come from the cache server; only signed ones may be shown as theirs or used as the base of an
+  // edit the user then signs.
+  export const verifyOwnEvent = (ev: any, kind?: number) => isSignedBy(ev, accountStore.publicKey, kind);
+
+  // Tells the user an edit was not made because their current list couldn't be verified.
+  export const notifyUnverifiedList = (what: string) => {
+    openConfirmDialog({
+      title: `Couldn't verify your ${what}`,
+      description: `Primal couldn't load a signed copy of your ${what}, so the change was not made. Please try again.`,
+      confirmLabel: 'OK',
+      onConfirm: () => closeConfirmDialog(),
+    });
+  };
+
+  let signerSwitchPrompted = false;
+
+  // The signer answered with a different account than the one logged in (e.g. the user switched
+  // accounts in the extension). Nothing is published as the wrong account; ask what to do.
+  export const promptSignerAccountSwitch = (signerPubkey: string | undefined) => {
+    if (signerSwitchPrompted || !signerPubkey || signerPubkey === accountStore.publicKey) return;
+
+    signerSwitchPrompted = true;
+
+    openConfirmDialog({
+      title: 'Your signer switched accounts',
+      description: 'Your signer is now using a different account than the one signed in to Primal, so nothing was published. Switch Primal to that account?',
+      confirmLabel: 'Switch account',
+      abortLabel: 'Keep current account',
+      onConfirm: () => {
+        closeConfirmDialog();
+        signerSwitchPrompted = false;
+
+        if (accountStore.loginType === 'extension') {
+          setPublicKey(signerPubkey);
+          doAfterLogin(signerPubkey);
+          return;
+        }
+
+        // A remote signer answering for another key: start over with a fresh login.
+        logout();
+      },
+      onAbort: () => {
+        closeConfirmDialog();
+        signerSwitchPrompted = false;
+      },
+    });
   };
 
 
@@ -756,6 +810,7 @@ export const initAccountStore: AccountStore = {
     localStorage.removeItem('clientConnectionUrl');
     localStorage.removeItem('appNsec');
     localStorage.removeItem('appPubkey');
+    clearAppSigner();
 
     clearNWC();
 
@@ -989,6 +1044,23 @@ export const initAccountStore: AccountStore = {
     return success;
   };
 
+  // Newest own relay list applied in this session.
+  let ownRelayListSince = 0;
+
+  // Relay settings from the user's own signed kind 10002, or undefined for anything else.
+  const verifiedRelaySettings = (content: NostrEventContent | undefined) => {
+    if (!content || content.kind !== Kind.RelayList || !verifyOwnEvent(content, Kind.RelayList)) {
+      if (content && content.kind === Kind.RelayList) logWarning('Ignoring an unverified relay list from the cache');
+      return undefined;
+    }
+
+    const relays: NostrRelays = extractRelayConfigFromTags(content.tags || []);
+
+    return Object.keys(relays).reduce<NostrRelays>((acc, url) => {
+      return isRelayUrl(url) ? { ...acc, [url]: relays[url] } : acc;
+    }, {});
+  };
+
   export const addRelay = (url: string) => {
     const normalUrl = utils.normalizeURL(url);
 
@@ -1005,7 +1077,9 @@ export const initAccountStore: AccountStore = {
 
     const unsub = subsTo(`before_add_relay_${APP_ID}`, {
       onEvent: (_, content) => {
-        const relayInfo: NostrRelays = JSON.parse(content?.content || '{}');
+        // Merge only the user's own signed relay list (kind 10002), never the cache's summary.
+        const relayInfo = verifiedRelaySettings(content);
+        if (!relayInfo) return;
 
         const relays = { ...accountStore.relaySettings, ...relayInfo };
 
@@ -1018,7 +1092,7 @@ export const initAccountStore: AccountStore = {
       },
     });
 
-    getRelays(accountStore.publicKey, `before_add_relay_${APP_ID}`);
+    getReplacableEvent(accountStore.publicKey, Kind.RelayList, `before_add_relay_${APP_ID}`);
   };
 
   export const removeRelay = (url: string) => {
@@ -1046,8 +1120,12 @@ export const initAccountStore: AccountStore = {
 
       const unsub = subsTo(`before_remove_relay_${APP_ID}`, {
         onEvent: (_, content) => {
-          let relayInfo: NostrRelays = JSON.parse(content?.content || '{}');
+          // Merge only the user's own signed relay list (kind 10002), never the cache's summary.
+          const relayInfo = verifiedRelaySettings(content);
+          if (!relayInfo) return;
+
           delete relayInfo[url];
+          delete relayInfo[normalUrl];
 
           const relays = { ...accountStore.relaySettings, ...relayInfo };
           setRelaySettings(relays, true);
@@ -1058,7 +1136,7 @@ export const initAccountStore: AccountStore = {
         },
       });
 
-      getRelays(accountStore.publicKey, `before_remove_relay_${APP_ID}`);
+      getReplacableEvent(accountStore.publicKey, Kind.RelayList, `before_remove_relay_${APP_ID}`);
     }
 
     relayWorker.addEventListener('message', handleClosed);
@@ -1156,7 +1234,7 @@ export const initAccountStore: AccountStore = {
 
       const pubkey = t[1];
 
-      if (accountStore.muted.includes(pubkey)) {
+      if (accountStore.streamMuted.includes(pubkey)) {
         return acc;
       }
 
@@ -1168,7 +1246,7 @@ export const initAccountStore: AccountStore = {
     updateAccountStore('streamMutedPrivate', () => content.content);
     updateAccountStore('streamMutedSince', () => mutedSince || 0);
 
-    saveMuteList(accountStore.publicKey, muted, content.content, mutedSince || 0);
+    saveStreamMuteList(accountStore.publicKey, [ ...accountStore.streamMuted ], content.content, mutedSince || 0);
   };
 
   export const resolveContacts = async (
@@ -1242,10 +1320,19 @@ export const initAccountStore: AccountStore = {
 
     let rawContacts: NostrEventContent[] = [];
 
+    let gotVerifiedList = false;
+
     const unsub = subsTo(`before_follow_${APP_ID}`, {
       onEvent: (_, content) => {
         if (!content || content.kind !== Kind.Contacts) return;
 
+        // Only a list the user signed may be the base of the new one.
+        if (!verifyOwnEvent(content, Kind.Contacts)) {
+          logWarning('Ignoring an unverified contact list from the cache');
+          return;
+        }
+
+        gotVerifiedList = true;
         rawContacts.push(content);
 
         logInfo('FOLLOW DATE CONTENT: ', content.created_at);
@@ -1287,11 +1374,25 @@ export const initAccountStore: AccountStore = {
         }
       },
       onEose: () => {
-        if (accountStore.following.filter(f => f !== pubkey).length === 0) {
-          const date = Math.floor((new Date()).getTime() / 1000);
-          const tags = [['p', pubkey]];
+        if (!gotVerifiedList) {
+          if (accountStore.following.filter(f => f !== pubkey).length === 0) {
+            // No signed list anywhere and nothing locally: this would publish a list with just
+            // this one follow, replacing any list the cache withheld. Ask first.
+            const date = Math.floor((new Date()).getTime() / 1000);
 
-          resolveContacts(pubkey, [pubkey], date, tags, accountStore.activeRelays[0], cb, revertFollow);
+            updateAccountStore('followData', () => ({
+              openDialog: true,
+              date,
+              tags: [['p', pubkey]],
+              relayInfo: accountStore.activeRelays[0] || '',
+              following: [pubkey],
+            }));
+          }
+          else {
+            // We know the user follows others, but got no signed list to add to.
+            revertFollow();
+            notifyUnverifiedList('follow list');
+          }
         }
         updateAccountStore('followInProgress', () => '');
         unsub();
@@ -1329,10 +1430,19 @@ export const initAccountStore: AccountStore = {
 
     let rawContacts: NostrEventContent[] = [];
 
+    let gotVerifiedList = false;
+
     const unsub = subsTo(`before_unfollow_${APP_ID}`, {
       onEvent: (_, content) => {
         if (!content || content.kind !== Kind.Contacts) return;
 
+        // Only a list the user signed may be the base of the new one.
+        if (!verifyOwnEvent(content, Kind.Contacts)) {
+          logWarning('Ignoring an unverified contact list from the cache');
+          return;
+        }
+
+        gotVerifiedList = true;
         rawContacts.push(content);
 
         logInfo('FOLLOW DATE CONTENT: ', content.created_at);
@@ -1372,6 +1482,10 @@ export const initAccountStore: AccountStore = {
 
       },
       onEose: () => {
+        if (!gotVerifiedList) {
+          revertUnfollow();
+          notifyUnverifiedList('follow list');
+        }
         updateAccountStore('followInProgress', () => '');
         unsub();
       },
@@ -1423,6 +1537,9 @@ export const initAccountStore: AccountStore = {
 
     const unsub = subsTo(subId, {
       onEvent: (_, content) => {
+        // Only the user's own signed list may be the base of the edit.
+        if (!verifyOwnEvent(content)) return;
+
         if (content &&
           (content.kind === Kind.MuteList || content.kind === Kind.CategorizedPeople) &&
           content.created_at &&
@@ -1533,10 +1650,13 @@ export const initAccountStore: AccountStore = {
 
     const unsub = subsTo(`before_unmute_${APP_ID}`, {
       onEvent: (_, content) => {
+        // Only the user's own signed list may be the base of the edit.
+        if (!verifyOwnEvent(content)) return;
+
         if (content &&
           ([Kind.MuteList, Kind.CategorizedPeople].includes(content.kind)) &&
           content.created_at &&
-          content.created_at > accountStore.followingSince
+          content.created_at > accountStore.mutedSince
         ) {
           updateMuted(content as NostrMutedContent);
         }
@@ -1629,6 +1749,9 @@ export const initAccountStore: AccountStore = {
 
     const unsub = subsTo(subId, {
       onEvent: (_, content) => {
+        // Only the user's own signed list may be the base of the edit.
+        if (!verifyOwnEvent(content)) return;
+
         if (content &&
           [Kind.StreamMuteList].includes(content.kind) &&
           content.created_at &&
@@ -1689,10 +1812,13 @@ export const initAccountStore: AccountStore = {
 
     const unsub = subsTo(subId, {
       onEvent: (_, content) => {
+        // Only the user's own signed list may be the base of the edit.
+        if (!verifyOwnEvent(content)) return;
+
         if (content &&
           ([Kind.StreamMuteList].includes(content.kind)) &&
           content.created_at &&
-          content.created_at > accountStore.followingSince
+          content.created_at > accountStore.streamMutedSince
         ) {
           updateStreamMuted(content as NostrMutedContent);
         }
@@ -1749,6 +1875,12 @@ export const initAccountStore: AccountStore = {
     const tags = mutelists.tags;
 
     if (mutelists.kind !== Kind.CategorizedPeople || !tags.find(t => t[0] === 'd' && t[1] === 'mutelists')) {
+      return [...accountStore.mutelists];
+    }
+
+    // Only the user's own signed list is used (it is the base of edits the user signs).
+    if (!verifyOwnEvent(mutelists, Kind.CategorizedPeople)) {
+      logWarning('Ignoring an unverified filter list from the cache');
       return [...accountStore.mutelists];
     }
 
@@ -1955,7 +2087,13 @@ export const initAccountStore: AccountStore = {
       return;
     }
 
-    updateAccountStore('mutelistSince', () => since || 0);
+    // Only the user's own signed list is used (it is the base of edits the user signs).
+    if (!verifyOwnEvent(allowlist, Kind.CategorizedPeople)) {
+      logWarning('Ignoring an unverified allowlist from the cache');
+      return;
+    }
+
+    updateAccountStore('allowlistSince', () => since || 0);
 
     const pubkeys = tags.reduce((acc, t) => {
       return t[0] === 'p' ? [...acc, t[1]] : acc;
@@ -2107,13 +2245,32 @@ export const initAccountStore: AccountStore = {
     updateAccountStore('bookmarks', () => [...bookmarks]);
   };
 
+  // The user's relays come from their own signed relay list (kind 10002). The cache's relay summary
+  // (kind 10000139) is not signed, so it must not decide where the user's events go.
   export const updateRelays = () => {
     const relaysId = `user_relays_${APP_ID}`;
+    let applied = false;
 
     handleSubscription(
       relaysId,
-      () => getRelays(accountStore.publicKey, relaysId),
-      handleUserRelaysEvent,
+      () => getReplacableEvent(accountStore.publicKey, Kind.RelayList, relaysId),
+      (content) => {
+        const relays = verifiedRelaySettings(content);
+        if (!relays) return;
+
+        const since = content.created_at || 0;
+        if (since < ownRelayListSince) return;
+
+        ownRelayListSince = since;
+        applied = true;
+        setRelaySettings(relays, true);
+      },
+      () => {
+        // No signed list: keep the saved settings, or use the defaults on a new device.
+        if (!applied && Object.keys(accountStore.relaySettings).length === 0) {
+          setRelaySettings({}, true);
+        }
+      },
     );
   }
 
@@ -2156,12 +2313,23 @@ export const initAccountStore: AccountStore = {
     updateAccountStore('nwcList', index, () => [...nwc]);
   }
 
+  // Loads the user's own signed media server list (kind 10063). Edits wait for it (blossomLoaded):
+  // before, the list was never loaded, so any edit replaced the user's existing list.
   export const fetchBlossomServers = (pubkey: string) => {
     const settingsBlossomSubId = `blossom_${APP_ID}`;
+    let newest = 0;
+
+    updateAccountStore('blossomLoaded', () => false);
+
     const unsubBlossomSettings = subsTo(settingsBlossomSubId, {
       onEvent: (_, content) => {
-        const servers = ((content as NostrBlossom).tags || []).reduce((acc, t) => {
-          if (t[0] !== 'server') return acc;
+        if (!content || content.kind !== Kind.Blossom || !verifyOwnEvent(content, Kind.Blossom)) return;
+        if ((content.created_at || 0) < newest) return;
+
+        newest = content.created_at || 0;
+
+        const servers = ((content as NostrBlossom).tags || []).reduce<string[]>((acc, t) => {
+          if (t[0] !== 'server' || !isPublicHttpsUrl(t[1])) return acc;
 
           return [...acc, t[1]];
         }, []);
@@ -2169,6 +2337,9 @@ export const initAccountStore: AccountStore = {
         setBlossomServers(servers);
       },
       onEose: () => {
+        if (accountStore.publicKey === pubkey) {
+          updateAccountStore('blossomLoaded', () => true);
+        }
         unsubBlossomSettings();
       }
     });
@@ -2177,7 +2348,18 @@ export const initAccountStore: AccountStore = {
 
   }
 
+  // False (and the user is told) while the current list hasn't loaded: an edit now would replace it.
+  const canEditBlossomServers = () => {
+    if (accountStore.blossomLoaded) return true;
+
+    notifyUnverifiedList('media server list');
+    accountStore.publicKey && fetchBlossomServers(accountStore.publicKey);
+    return false;
+  };
+
   export const addBlossomServers = (url: string, append?: boolean) => {
+    if (!canEditBlossomServers()) return;
+
     if (append) {
       appendBlossomServers(url);
       return;
@@ -2194,6 +2376,8 @@ export const initAccountStore: AccountStore = {
   }
 
   export const appendBlossomServers = (url: string) => {
+    if (!canEditBlossomServers()) return;
+
     if (accountStore.blossomServers.find(u => areUrlsSame(u, url))) {
       updateAccountStore('blossomServers', (servers) => [...servers.filter(s => !areUrlsSame(s, url)), url]);
       updateBlossomEvent();
@@ -2205,6 +2389,7 @@ export const initAccountStore: AccountStore = {
   }
 
   export const removeBlossomServers = (url: string) => {
+    if (!canEditBlossomServers()) return;
     if (!accountStore.blossomServers.includes(url)) return;
 
     updateAccountStore('blossomServers', (servers) => servers.filter(s => s !== url));
@@ -2212,6 +2397,8 @@ export const initAccountStore: AccountStore = {
   }
 
   export const removeBlossomMirrors = (then?: () => void) => {
+    if (!canEditBlossomServers()) return;
+
     const main = accountStore.blossomServers[0] || primalBlossom;
     updateAccountStore('blossomServers', () => [main]);
     updateBlossomEvent(then);
@@ -2322,8 +2509,8 @@ export const initAccountStore: AccountStore = {
 
 // ==================================================
 
-    if (accountStore.mutedSince < storage.mutedSince) {
-      updateAccountStore('streamMuted', () => ({ ...storage.streamMuted }));
+    if (accountStore.streamMutedSince < (storage.streamMutedSince || 0)) {
+      updateAccountStore('streamMuted', () => [ ...(storage.streamMuted || []) ]);
       updateAccountStore('streamMutedSince', () => storage.streamMutedSince);
       updateAccountStore('streamMutedPrivate', () => storage.streamMutedPrivate);
     }
@@ -2340,6 +2527,9 @@ export const initAccountStore: AccountStore = {
 
     getFilterLists(pubkey);
     getAllowList(pubkey);
+
+    // The user's media server list: needed before it can be edited (it was never loaded before).
+    fetchBlossomServers(pubkey);
 
 // ==================================================
 
@@ -2545,10 +2735,21 @@ export const initAccountStore: AccountStore = {
       return;
     }
 
-    const pubkey = pk || await appSigner.getPublicKey()
+    const signer = appSigner;
+    const pubkey = pk || await signer.getPublicKey()
 
     setPublicKey(pubkey);
     doAfterLogin(pubkey);
+
+    // Started fast with the stored key: confirm in the background that the signer still answers
+    // for that account.
+    if (pk) {
+      signer.getPublicKey()
+        .then((signerPk: string) => {
+          if (signerPk && signerPk !== accountStore.publicKey) promptSignerAccountSwitch(signerPk);
+        })
+        .catch(() => { /* signer unreachable: signing will report it */ });
+    }
   };
 
   export const fetchNostrKey = () => {
@@ -2602,7 +2803,7 @@ export const initAccountStore: AccountStore = {
   }
 
   const handleUserContactsEvent = (content: NostrEventContent) => {
-    if (content && content.kind === Kind.Contacts) {
+    if (content && content.kind === Kind.Contacts && verifyOwnEvent(content, Kind.Contacts)) {
       if (!content.created_at || content.created_at < accountStore.followingSince) {
         return;
       }
@@ -2611,16 +2812,9 @@ export const initAccountStore: AccountStore = {
     }
   }
 
-  const handleUserRelaysEvent = (content: NostrEventContent) => {
-    if (content && content.kind === Kind.UserRelays) {
-      const relays = extractRelayConfigFromTags(content.tags);
-
-      setRelaySettings(relays, true);
-    }
-  }
 
   const handleMuteListEvent = (content: NostrEventContent) => {
-    if (content && [Kind.MuteList, Kind.CategorizedPeople].includes(content.kind)) {
+    if (content && [Kind.MuteList, Kind.CategorizedPeople].includes(content.kind) && verifyOwnEvent(content)) {
 
       if (!content.created_at || content.created_at < accountStore.mutedSince) {
         return;
@@ -2631,7 +2825,7 @@ export const initAccountStore: AccountStore = {
   }
 
   const handleStreamMuteListEvent = (content: NostrEventContent) => {
-    if (content && [Kind.StreamMuteList].includes(content.kind)) {
+    if (content && [Kind.StreamMuteList].includes(content.kind) && verifyOwnEvent(content)) {
 
       if (!content.created_at || content.created_at < accountStore.streamMutedSince) {
         return;
@@ -2654,7 +2848,8 @@ export const initAccountStore: AccountStore = {
   }
 
   const handleUserBookmarksEvent = (content: NostrEventContent) => {
-    if (!content || content.kind !== Kind.Bookmarks || !content.created_at || content.created_at < accountStore.followingSince) {
+    // Only the user's own signed bookmark list (it was compared against the follow list's date).
+    if (!content || content.kind !== Kind.Bookmarks || !verifyOwnEvent(content, Kind.Bookmarks)) {
       return;
     }
 

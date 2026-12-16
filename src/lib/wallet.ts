@@ -2,6 +2,7 @@ import { Event } from "nostr-tools";
 import { APP_ID, relayWorker } from "../App";
 import { Kind } from "../constants";
 import { logInfo } from "./logger";
+import { isRelayUrl } from "./url";
 import { Relay, relayInit } from "./nTools";
 import { decrypt, signEvent } from "./nostrAPI";
 import { sendMessage, subTo } from "./sockets";
@@ -131,22 +132,30 @@ export const decodeNWCUri = (uri: string) => {
   // Uri format:
   // nostr+walletconnect://[pubkey]?relay=[relay]&secret=[secret]&lud16=[lud16]
 
-  let url = decodeURIComponent(uri);
+  let res: NWCConfig = {
+    pubkey: '',
+    relays: [],
+    secret: '',
+  };
 
-  if (url.includes('%3A%2F%2F')) {
-    url = decodeURIComponent(url)
+  // Stored strings were URI-encoded (sometimes twice) before encryption: keep decoding them the
+  // same way, so existing wallets keep working.
+  let url = '';
+
+  try {
+    url = decodeURIComponent(uri);
+
+    if (url.includes('%3A%2F%2F')) {
+      url = decodeURIComponent(url)
+    }
+  } catch {
+    return res;
   }
 
   const pIndex = url.indexOf('://');
 
   const protocol = url.slice(0, pIndex);
   const address = url.slice(pIndex+3)
-
-  let res: NWCConfig = {
-    pubkey: '',
-    relays: [],
-    secret: '',
-  };
 
   if (protocol !== 'nostr+walletconnect') return res;
 
@@ -173,8 +182,19 @@ export const decodeNWCUri = (uri: string) => {
     }
   }
 
-  return res;
+  // A wallet connection decides where payments go: refuse anything that isn't a well-formed one
+  // (an empty config makes callers refuse to connect or pay).
+  const isHex64 = (v: string) => /^[0-9a-f]{64}$/i.test(v);
+  const relays = res.relays.filter(isRelayUrl);
+
+  if (!isHex64(res.pubkey) || !isHex64(res.secret) || relays.length === 0) {
+    return { pubkey: '', relays: [], secret: '' } as NWCConfig;
+  }
+
+  return { ...res, pubkey: res.pubkey.toLowerCase(), relays };
 };
+
+export const isValidNWCUri = (uri: string) => decodeNWCUri(uri).pubkey.length > 0;
 
 export const sendNWCInfoEvent = async (nwcConfig: NWCConfig) => {
   const handleNWCInfo = (e: MessageEvent<{ type: string, event: Event }>) => {

@@ -12,6 +12,17 @@ export const setAppSigner = (bunker: nip46.BunkerSigner) => {
   appSigner = bunker;
 }
 
+// Stops listening to the remote signer and forgets it (logout). NIP-46 has no standard
+// "disconnect" request, so nothing is sent to the signer itself.
+export const clearAppSigner = () => {
+  try {
+    appSigner?.close();
+  } catch (e) {
+    logWarning('Failed to close the remote signer: ', e);
+  }
+  appSigner = undefined;
+}
+
 export const generateAppKeys = (opts?: { reset?: boolean }) => {
   if (localStorage.getItem('appNsec') && !opts?.reset) return;
 
@@ -39,22 +50,21 @@ export const getAppSK = () => {
   }
 }
 
+// A new nostrconnect:// URI, with a new secret, for each QR login. A URI (and secret) shown once,
+// e.g. on a shared screen, must not stay valid for later logins.
 export const generateClientConnectionUrl = (): string => {
   const clientPubkey = getAppPK();
 
   if (!clientPubkey) return '';
 
-  let n = localStorage.getItem('clientConnectionUrl') ||
-    nip46.createNostrConnectURI({
-      clientPubkey,
-      relays: ['wss://nrs.primal.net'],
-      secret: `sec-${uuidv4()}`,
-      name: 'PrimalWeb',
-      url: location.origin,
-      image: `${location.origin}${primalLogo}`,
-    });
-
-  n += '&nwc=1';
+  const n = nip46.createNostrConnectURI({
+    clientPubkey,
+    relays: ['wss://nrs.primal.net'],
+    secret: `sec-${uuidv4()}`,
+    name: 'PrimalWeb',
+    url: location.origin,
+    image: `${location.origin}${primalLogo}`,
+  }) + '&nwc=1';
 
   localStorage.setItem('clientConnectionUrl', n);
 
@@ -114,12 +124,7 @@ export const PrimalNip46: (pk?: string) => NostrExtension = (pk?: string) => {
       timeoutPromise(),
     ]) as NostrRelaySignedEvent;
 
-    // let evt = await appSigner.signEvent(event);
-
-    // const isVerified = verifyEvent(evt);
-
-    // if (!isVerified) throw('event-sig-not-verified');
-
+    // The result is checked (signature, signer pubkey, unchanged fields) in nostrAPI.signEvent.
     return evt;
   };
 

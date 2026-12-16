@@ -1,3 +1,4 @@
+import { isPrimalNip05 } from '../../lib/profile';
 import { Component, createEffect, createSignal } from 'solid-js';
 import { MenuItem, NostrRelaySignedEvent, PrimalArticle } from '../../types/primal';
 
@@ -244,8 +245,7 @@ const NoteContextMenu: Component<{
   });
 
   const isVerifiedByPrimal = () => {
-    return props.data && !!note().user.nip05 &&
-      note().user.nip05.endsWith('primal.net');
+    return props.data && isPrimalNip05(note().user?.nip05);
   }
 
   const noteContextForEveryone: () => MenuItem[] = () => {

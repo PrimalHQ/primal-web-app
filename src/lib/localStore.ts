@@ -4,7 +4,7 @@ import { convertToUser, userName } from "../stores/profile";
 import { EmojiOption, MembershipStatus, NostrRelays, NostrRelaySignedEvent, NostrStats, PrimalArticleFeed, PrimalDVM, PrimalFeed, PrimalUser, SelectionOption, SenderMessageCount, UserRelation, UserStats } from "../types/primal";
 import { LegendCustomizationConfig } from "./premium";
 import { StreamingData } from "./streaming";
-import { verifyEvent } from "./nTools";
+import { isSignedBy } from "./verify";
 
 export type LocalStore = {
   following: string[],
@@ -983,15 +983,8 @@ export const readQuickZapCap = (pubkey: string | undefined) => {
 // Only events this account already signed are kept across sessions. localStorage can be written by
 // any script on the origin, so an unsigned (or someone else's) item found there must never be
 // signed or published automatically. Unsigned retries stay in memory for the current session.
-export const isOwnSignedEvent = (event: NostrRelaySignedEvent | undefined, pubkey: string | undefined) => {
-  if (!event || !pubkey || !event.sig || event.pubkey !== pubkey) return false;
-
-  try {
-    return verifyEvent({ ...event });
-  } catch {
-    return false;
-  }
-};
+export const isOwnSignedEvent = (event: NostrRelaySignedEvent | undefined, pubkey: string | undefined) =>
+  isSignedBy(event, pubkey);
 
 export const loadEventQueue = (pubkey: string) => {
   const store = getStorage(pubkey);

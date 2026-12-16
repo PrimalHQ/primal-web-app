@@ -1733,6 +1733,8 @@ const ParsedNote: Component<{
   const renderTagMention = (item: NoteContent, index?: number) => {
     return <For each={item.tokens}>
       {(token) => {
+        // Tag values come from the event: one bad mention must not break the whole note.
+        try {
         if (isNoteTooLong()) return;
 
         setWordsDisplayed(w => w + 1);
@@ -1779,6 +1781,7 @@ const ParsedNote: Component<{
         if (
           tag[0] === 'e' &&
           mentionedNotes &&
+          Object.hasOwn(mentionedNotes, tag[1]) &&
           mentionedNotes[tag[1]]
         ) {
           const hex = tag[1];
@@ -1826,6 +1829,7 @@ const ParsedNote: Component<{
         if (
           tag[0] === 'a' &&
           mentionedArticles &&
+          Object.hasOwn(mentionedArticles, tag[1]) &&
           mentionedArticles[tag[1]]
         ) {
 
@@ -1867,7 +1871,7 @@ const ParsedNote: Component<{
           return <span class="whole"> {embeded}</span>;
         }
 
-        if (tag[0] === 'p' && mentionedUsers && mentionedUsers[tag[1]]) {
+        if (tag[0] === 'p' && mentionedUsers && Object.hasOwn(mentionedUsers, tag[1]) && mentionedUsers[tag[1]]) {
           const user = mentionedUsers[tag[1]];
 
           const path = app?.actions.profileLink(user.npub) || '';
@@ -1886,6 +1890,10 @@ const ParsedNote: Component<{
               <>{MentionedUserLink({ user })}{end}</>;
           }
           return <span> {link}</span>;
+        }
+        } catch (e) {
+          logError('ERROR rendering tag mention', e);
+          return <span>{token}</span>;
         }
       }}
     </For>

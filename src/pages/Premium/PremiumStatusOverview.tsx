@@ -18,7 +18,6 @@ import AdvancedSearchDialog from '../../components/AdvancedSearch/AdvancedSearch
 import TextInput from '../../components/TextInput/TextInput';
 import PremiumLegendMoreDonation from './PremiumLegendMoreDonation';
 import { SetStoreFunction } from 'solid-js/store';
-import { getExchangeRate } from '../../lib/membership';
 
 
 const PremiumStatusOverview: Component<{

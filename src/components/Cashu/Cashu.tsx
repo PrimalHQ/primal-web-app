@@ -89,7 +89,7 @@ const Cashu: Component< { id?: string, token: string, alternative?: boolean, noB
       lnurl,
     )}&autopay=yes`;
 
-    window.open(url, 'blank_');
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const klass = () => {

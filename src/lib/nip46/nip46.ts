@@ -202,6 +202,8 @@ export type BunkerSignerParams = {
   pool?: AbstractSimplePool
   onauth?: (url: string) => void
   setNWC?: (nwc: string) => void
+  // fromURI only: aborting stops waiting for the signer (e.g. when the QR login is closed).
+  signal?: AbortSignal
 }
 
 export class BunkerSigner implements NostrSigner {
@@ -272,21 +274,33 @@ export class BunkerSigner implements NostrSigner {
     clientSecretKey: Uint8Array,
     connectionURI: string,
     params: BunkerSignerParams = {},
-    maxWait: number = 300_000,
+    maxWait: number = 120_000,
   ): Promise<BunkerSigner> {
     const signer = new BunkerSigner(clientSecretKey, params)
     const parsedURI = parseNostrConnectURI(connectionURI)
     const clientPubkey = getPublicKey(clientSecretKey)
 
     return new Promise((resolve, reject) => {
+      if (params.signal?.aborted) {
+        reject(new Error('aborted'))
+        return
+      }
+
       const timer = setTimeout(() => {
         sub.close()
         reject(new Error(`Connection timed out after ${maxWait / 1000} seconds`))
       }, maxWait)
 
+      const onAbort = () => {
+        clearTimeout(timer)
+        sub.close()
+        reject(new Error('aborted'))
+      }
+
+      // Only live replies: a stored reply to an earlier connection URI must not connect us.
       const sub = signer.pool.subscribe(
         parsedURI.params.relays,
-        { kinds: [NostrConnect], '#p': [clientPubkey] },
+        { kinds: [NostrConnect], '#p': [clientPubkey], limit: 0 },
         {
           onevent: async (event: NostrEvent) => {
             try {
@@ -309,13 +323,18 @@ export class BunkerSigner implements NostrSigner {
                 secret = response.result;
               }
 
-              if (nwc) {
-                params.setNWC?.(nwc);
-              }
-
+              // Anyone who knows the client pubkey can send a reply: nothing in it (including an
+              // offered wallet connection) is used unless it carries the secret from our URI.
               if (secret === parsedURI.params.secret) {
+                if (params.signal?.aborted) return
+
                 clearTimeout(timer)
+                params.signal?.removeEventListener('abort', onAbort)
                 sub.close()
+
+                if (typeof nwc === 'string' && nwc.length > 0) {
+                  params.setNWC?.(nwc);
+                }
 
                 signer.bp = {
                   pubkey: event.pubkey,
@@ -337,6 +356,8 @@ export class BunkerSigner implements NostrSigner {
           maxWait,
         },
       )
+
+      params.signal?.addEventListener('abort', onAbort, { once: true })
     })
   }
 

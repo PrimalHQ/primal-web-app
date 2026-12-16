@@ -1,3 +1,4 @@
+import SafeFor from '../../components/SafeFor/SafeFor';
 import { Component, For, onMount } from 'solid-js';
 import styles from './Explore.module.scss';
 import { useExploreContext } from '../../contexts/ExploreContext';
@@ -28,7 +29,7 @@ const ExploreTopics: Component<{ open?: boolean }> = (props) => {
 
   return (
     <div class={styles.exploreTopics}>
-      <For each={topics()}>
+      <SafeFor each={topics()}>
         {topicStats => (
           <A href={`/search/%23${topicStats[0]}`} class={styles.exploreTopic}>
             <div class={styles.name}>
@@ -37,7 +38,7 @@ const ExploreTopics: Component<{ open?: boolean }> = (props) => {
             <div class={styles.number}>{humanizeNumber(topicStats[1])} notes</div>
           </A>
         )}
-      </For>
+      </SafeFor>
     </div>
   )
 }

@@ -263,7 +263,8 @@ const CitadelPage: Component = () => {
           zapEvent = { tags: [] };
         }
 
-        const tagPks = zapEvent.tags.reduce(
+        // A receipt without a (valid) description has no tags to read.
+        const tagPks = (Array.isArray(zapEvent?.tags) ? zapEvent.tags : []).reduce(
           (acc1: string[], t: string[]) => {
             if (t[0] === 'p' && !acc1.includes(t[1])) {
               return [...acc1, t[1]];

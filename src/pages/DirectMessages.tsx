@@ -1,3 +1,4 @@
+import SafeFor from '../components/SafeFor/SafeFor';
 import { useNavigate, useParams } from "@solidjs/router";
 import { Component, createEffect, For, on } from "solid-js";
 import { useDMContext } from "../contexts/DMContext";
@@ -237,7 +238,7 @@ const DirectMessages: Component = () => {
                     class={styles.dmContactsTabContent}
                     value={relation}
                   >
-                    <For each={contacts(relation as UserRelation)}>
+                    <SafeFor each={contacts(relation as UserRelation)}>
                       {(contact) => (
                         <DirectMessageContact
                           dmContact={contact}
@@ -245,7 +246,7 @@ const DirectMessages: Component = () => {
                           isSelected={isSelected(contact.pubkey)}
                         />
                       )}
-                    </For>
+                    </SafeFor>
                     <Paginator
                       isSmall={true}
                       loadNextPage={() =>

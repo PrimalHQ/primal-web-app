@@ -1,4 +1,8 @@
-import { isHexId } from '../lib/url';
+import { isHexId, isPublicRelayUrl } from '../lib/url';
+
+// A relay hint from a pasted nevent/nprofile/naddr goes into the published tags, where clients
+// (ours included) connect to it: keep only public wss:// relays.
+const safeHint = (relay: unknown) => isPublicRelayUrl(relay) ? relay : '';
 import { propTraps } from "@solid-primitives/props";
 import { nip19 } from "../lib/nTools";
 import { Kind, mentionRegexNostrless, noteRegex } from "../constants";
@@ -6,15 +10,27 @@ import { hexToNpub } from "../lib/keys";
 import { logError } from "../lib/logger";
 import { sanitize } from "../lib/notes";
 import { RepostInfo, NostrNoteContent, FeedPage, PrimalNote, PrimalRepost, NostrEventContent, NostrEOSE, NostrEvent, PrimalUser, TopZap, PrimalArticle, NostrRelaySignedEvent, PrimalUserPoll, PollResults } from "../types/primal";
-import { convertToUser, emptyUser } from "./profile";
+import { convertToUser, emptyUser, parseUserMetadata } from "./profile";
 import { StreamingData } from "../lib/streaming";
-import { encodeCoordinate } from "./megaFeed";
+import { encodeCoordinate, parseRepost } from "./megaFeed";
 import { now, selectRelayTags } from "../utils";
 
 
+// Like Array.map, but an item whose conversion throws is logged and left out instead of failing
+// the whole page (mirrors the per-item guard in megaFeed.ts).
+const safeMap = <T, R>(items: T[], convert: (item: T) => R) => items.reduce<R[]>((acc, item) => {
+  try {
+    const result = convert(item);
+    if (result !== undefined) acc.push(result);
+  } catch (e) {
+    logError('Skipping malformed event: ', e);
+  }
+  return acc;
+}, []);
+
 export const getRepostInfo: RepostInfo = (page, message) => {
   const user = page?.users[message.pubkey];
-  const userMeta = JSON.parse(user?.content || '{}');
+  const userMeta: any = parseUserMetadata(user?.content);
   const stat = page?.postStats[message.id];
 
   const eventPointer: nip19.EventPointer = {
@@ -136,37 +152,11 @@ export const parseEmptyReposts = (page: FeedPage) => {
   return reposts;
 };
 
-const parseKind6 = (message: NostrNoteContent, defaultKind = 1) => {
-  try {
-    return JSON.parse(message.content);
-  } catch (e) {
-    return {
-      kind: defaultKind,
-      content: '',
-      id: message.id,
-      created_at: message.created_at,
-      pubkey: message.pubkey,
-      sig: message.sig,
-      tags: message.tags,
-    }
-  }
-};
+// Reposts embed the reposted event as JSON in their content: anyone can put anything there, so
+// only an event-shaped object is used (see parseRepost).
+const parseKind6 = (message: NostrNoteContent, defaultKind = 1) => parseRepost(message, defaultKind);
 
-const parseLFKind6 = (message: NostrNoteContent) => {
-  try {
-    return JSON.parse(message.content);
-  } catch (e) {
-    return {
-      kind: Kind.LongForm,
-      content: '',
-      id: message.id,
-      created_at: message.created_at,
-      pubkey: message.pubkey,
-      sig: message.sig,
-      tags: message.tags,
-    }
-  }
-};
+const parseLFKind6 = (message: NostrNoteContent) => parseRepost(message, Kind.LongForm);
 
 // const getNoteReferences = (message: NostrNoteContent) => {
 //   const regex = /\#\[([0-9]*)\]/g;
@@ -313,20 +303,14 @@ export const convertToNotes: ConvertToNotes = (page, topZaps) => {
 
   const pageMessages = page.messages.filter(m => [Kind.Text, Kind.Repost].includes(m.kind));
 
-  return  pageMessages.map((message) => {
+  return  safeMap(pageMessages, (message) => {
     const msg: NostrNoteContent = message.kind === Kind.Repost ? parseKind6(message) : message;
 
     const user = page?.users[msg.pubkey];
     const stat = page?.postStats[msg.id];
 
-    let userMeta: any = {};
-
-    try {
-      userMeta = JSON.parse(user?.content || '{}');
-    } catch (e) {
-      logError('Error in user meta JSON: ', e);
-      userMeta = {};
-    }
+    // A kind 0 can hold any JSON (e.g. `null` or an array): only take string fields from an object.
+    const userMeta: any = parseUserMetadata(user?.content);
 
     const mentionIds = Object.keys(mentions) //message.tags.reduce((acc, t) => t[0] === 'e' ? [...acc, t[1]] : acc, []);
     let userMentionIds = msg.tags?.reduce((acc, t) => t[0] === 'p' ? [...acc, t[1]] : acc, []);
@@ -391,6 +375,9 @@ export const convertToNotes: ConvertToNotes = (page, topZaps) => {
     if (mentionIds.length > 0) {
       for (let i = 0;i<mentionIds.length;i++) {
         let id = mentionIds[i];
+
+        if (!isHexId(id)) continue;
+
         const m = mentions && mentions[id];
 
         if (!m) {
@@ -400,7 +387,7 @@ export const convertToNotes: ConvertToNotes = (page, topZaps) => {
         for (let i = 0;i<m.tags.length;i++) {
           const t = m.tags[i];
           if (t[0] === 'p') {
-            mentionedUsers[t[1]] = convertToUser(page.users[t[1]], t[1]);
+            if (isHexId(t[1])) mentionedUsers[t[1]] = convertToUser(page.users[t[1]], t[1]);
           }
         }
 
@@ -546,10 +533,16 @@ export const convertToNotes: ConvertToNotes = (page, topZaps) => {
         }
 
         if ([Kind.PollResults].includes(m.kind)) {
-          const results = JSON.parse(m.content) as Record<string, PollResults>;
+          try {
+            const results = JSON.parse(m.content) as Record<string, PollResults>;
 
-          page.pollResults = ({ ...page.pollResults, ...results });
-          return;
+            if (results && typeof results === 'object' && !Array.isArray(results)) {
+              page.pollResults = ({ ...page.pollResults, ...results });
+            }
+          } catch (e) {
+            logError('Invalid poll results: ', e);
+          }
+          continue;
         }
 
         if ([Kind.LiveEvent].includes(m.kind)) {
@@ -706,7 +699,7 @@ export const convertToNotes: ConvertToNotes = (page, topZaps) => {
         const id = userMentionIds[i];
         const m = page.users && page.users[id];
 
-        mentionedUsers[id] = convertToUser(m, id);
+        if (isHexId(id)) mentionedUsers[id] = convertToUser(m, id);
       }
     }
 
@@ -797,7 +790,7 @@ export const convertToArticles: ConvertToArticles = (page, topZaps) => {
   const mentions = page.mentions || {};
   const pageMessages = page.messages.filter(m => [Kind.LongForm, Kind.Repost, Kind.LongFormShell].includes(m.kind));
 
-  return  pageMessages.map((message) => {
+  return  safeMap(pageMessages, (message) => {
 
     const msg: NostrNoteContent = message.kind === Kind.Repost ? parseKind6(message, Kind.LongForm) : message;
 
@@ -835,6 +828,9 @@ export const convertToArticles: ConvertToArticles = (page, topZaps) => {
     if (mentionIds.length > 0) {
       for (let i = 0;i<mentionIds.length;i++) {
         let id = mentionIds[i];
+
+        if (!isHexId(id)) continue;
+
         const m = mentions && mentions[id];
 
         if (!m) {
@@ -844,7 +840,7 @@ export const convertToArticles: ConvertToArticles = (page, topZaps) => {
         for (let i = 0;i<m.tags.length;i++) {
           const t = m.tags[i];
           if (t[0] === 'p') {
-            mentionedUsers[t[1]] = convertToUser(page.users[t[1]], t[1]);
+            if (isHexId(t[1])) mentionedUsers[t[1]] = convertToUser(page.users[t[1]], t[1]);
           }
         }
 
@@ -1016,7 +1012,7 @@ export const convertToArticles: ConvertToArticles = (page, topZaps) => {
         const id = userMentionIds[i];
         const m = page.users && page.users[id];
 
-        mentionedUsers[id] = convertToUser(m, id);
+        if (isHexId(id)) mentionedUsers[id] = convertToUser(m, id);
       }
     }
 
@@ -1099,7 +1095,7 @@ export const convertToPolls: ConvertToPolls = (page, topZaps) => {
   const mentions = page.mentions || {};
   const pageMessages = page.messages.filter(m => [Kind.UserPoll, Kind.ZapPoll].includes(m.kind));
 
-  return  pageMessages.map((message) => {
+  return  safeMap(pageMessages, (message) => {
 
     const msg: NostrNoteContent = message.kind === Kind.Repost ? parseKind6(message, Kind.LongForm) : message;
 
@@ -1137,6 +1133,9 @@ export const convertToPolls: ConvertToPolls = (page, topZaps) => {
     if (mentionIds.length > 0) {
       for (let i = 0;i<mentionIds.length;i++) {
         let id = mentionIds[i];
+
+        if (!isHexId(id)) continue;
+
         const m = mentions && mentions[id];
 
         if (!m) {
@@ -1146,7 +1145,7 @@ export const convertToPolls: ConvertToPolls = (page, topZaps) => {
         for (let i = 0;i<m.tags.length;i++) {
           const t = m.tags[i];
           if (t[0] === 'p') {
-            mentionedUsers[t[1]] = convertToUser(page.users[t[1]], t[1]);
+            if (isHexId(t[1])) mentionedUsers[t[1]] = convertToUser(page.users[t[1]], t[1]);
           }
         }
 
@@ -1322,7 +1321,7 @@ export const convertToPolls: ConvertToPolls = (page, topZaps) => {
         const id = userMentionIds[i];
         const m = page.users && page.users[id];
 
-        mentionedUsers[id] = convertToUser(m, id);
+        if (isHexId(id)) mentionedUsers[id] = convertToUser(m, id);
       }
     }
 
@@ -1402,7 +1401,7 @@ export const convertToLiveEvents: ConvertToLiveEvents = (page) => {
 
   const pageMessages = page.messages.filter(m => [Kind.LiveEvent].includes(m.kind));
 
-  return  pageMessages.map((message) => {
+  return  safeMap(pageMessages, (message) => {
 
     const msg: NostrNoteContent = message;
 
@@ -1550,24 +1549,24 @@ export const referencesToTags = (value: string, relayHints: Record<string, strin
     }
 
     if (decoded.type === 'nprofile') {
-      const relay = decoded.data.relays ? (decoded.data.relays[0] || '') : '';
+      const relay = safeHint(decoded.data.relays?.[0]);
       tags.push(['p', decoded.data.pubkey, relay, 'mention']);
       return;
     }
 
     if (decoded.type === 'note') {
-      tags.push(['e', decoded.data, relayHints ? (relayHints[decoded.data] || '') : '', 'mention']);
+      tags.push(['e', decoded.data, relayHints ? safeHint(relayHints[decoded.data]) : '', 'mention']);
       return;
     }
 
     if (decoded.type === 'nevent') {
-      const relay = decoded.data.relays ? (decoded.data.relays[0] || '') : '';
+      const relay = safeHint(decoded.data.relays?.[0]);
       tags.push(['e', decoded.data.id, relay, 'mention']);
       return;
     }
 
     if (decoded.type === 'naddr') {
-      const relay = decoded.data.relays ? (decoded.data.relays[0] || '') : '';
+      const relay = safeHint(decoded.data.relays?.[0]);
       tags.push(['a', `${decoded.data.kind}:${decoded.data.pubkey}:${decoded.data.identifier}`, relay, 'mention']);
       return;
     }

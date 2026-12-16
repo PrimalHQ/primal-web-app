@@ -12,7 +12,7 @@ import { bookmarks as tBookmarks } from '../../translations';
 
 import styles from './BookmarkNote.module.scss';
 import { readSecFromStorage, saveBookmarks } from '../../lib/localStore';
-import { accountStore, hasPublicKey, setShowPin, showGetStarted, updateBookmarks } from '../../stores/accountStore';
+import { accountStore, hasPublicKey, setShowPin, showGetStarted, updateBookmarks, verifyOwnEvent } from '../../stores/accountStore';
 
 const BookmarkNote: Component<{ note: PrimalNote, large?: boolean, right?: boolean }> = (props) => {
   const app = useAppContext();
@@ -124,7 +124,8 @@ const BookmarkNote: Component<{ note: PrimalNote, large?: boolean, right?: boole
 
     const unsub = subsTo(`before_bookmark_${APP_ID}`, {
       onEvent: (_, content) => {
-        if (!content || content.kind !== Kind.Bookmarks) return;
+        // Only the user's own signed bookmark list may be the base of the new one.
+        if (!content || content.kind !== Kind.Bookmarks || !verifyOwnEvent(content, Kind.Bookmarks)) return;
 
         bookmarks = content.tags;
       },

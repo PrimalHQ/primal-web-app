@@ -1,3 +1,4 @@
+import SafeFor from '../components/SafeFor/SafeFor';
 import { isHexId } from '../lib/url';
 import { useIntl } from '@cookbook/solid-intl';
 import { useSearchParams } from '@solidjs/router';
@@ -1557,7 +1558,7 @@ const Notifications: Component = () => {
 
             <Show when={oldNotifications.notifications.length > 0}>
               <div class={styles.oldNotifications}>
-                <For each={oldNotifications.notifications}>
+                <SafeFor each={oldNotifications.notifications}>
                   {notif => (
                     <NotificationItemOld
                       notification={notif}
@@ -1570,7 +1571,7 @@ const Notifications: Component = () => {
                       streams={oldNotifications.streams}
                     />
                   )}
-                </For>
+                </SafeFor>
                 <Paginator loadNextPage={fetchMoreNotifications} />
               </div>
             </Show>
@@ -1590,7 +1591,7 @@ const Notifications: Component = () => {
                 }
               >
                 <div class={styles.oldNotifications}>
-                  <For each={oldNotifications.notifications}>
+                  <SafeFor each={oldNotifications.notifications}>
                     {notif => (
                       <NotificationItemOld
                         notification={notif}
@@ -1602,7 +1603,7 @@ const Notifications: Component = () => {
                         highlights={oldNotifications.highlights}
                       />
                     )}
-                  </For>
+                  </SafeFor>
                   <Paginator loadNextPage={fetchMoreNotifications} />
                 </div>
               </Show>

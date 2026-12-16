@@ -1,3 +1,4 @@
+import SafeFor from '../SafeFor/SafeFor';
 import { Component, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { Editor } from '@milkdown/core';
 
@@ -37,6 +38,7 @@ import ArticleHighlightActionMenu from '../ArticleHighlight/ArticleHighlightActi
 import { useToastContext } from '../Toaster/Toaster';
 import MarkdownSlice from './MarkdownSlice';
 import { convertHtmlEntityToAngleBrackets, isIOS } from '../../utils';
+import { safeUrl } from '../../lib/url';
 import { useMediaContext } from '../../contexts/MediaContext';
 import { useAppContext } from '../../contexts/AppContext';
 import { isAndroid } from '@kobalte/utils';
@@ -419,9 +421,15 @@ const PrimalMarkdown: Component<{
 
       if (noteId.startsWith('nevent')) {
         const hex = noteIdToHex(noteId);
-        const note = (props.article?.mentionedNotes || {})[hex];
+        const mentioned = props.article?.mentionedNotes || {};
+        const note = Object.hasOwn(mentioned, hex) ? mentioned[hex] : undefined;
 
-        const kind = note.post.kind || note.msg.kind;
+        // The referenced note may be missing from the page data: show the token as text.
+        if (!note) {
+          return <>{token.value}</>
+        }
+
+        const kind = note.post?.kind || note.msg?.kind;
 
         if (kind === Kind.Text) {
           noteId = nip19.noteEncode(hex);
@@ -551,7 +559,8 @@ const PrimalMarkdown: Component<{
 
     if (el.tagName === 'IMG' && parent && parent.tagName === 'A' && !parent.classList.contains('noteimage')) {
       e.preventDefault();
-      window.open(parent.getAttribute('href') || '', '_blank')
+      const href = safeUrl(parent.getAttribute('href') || '');
+      href && window.open(href, '_blank', 'noopener,noreferrer');
       return false;
     }
 
@@ -700,9 +709,9 @@ const PrimalMarkdown: Component<{
         </Show>
 
         <Show when={props.article}>
-          <For each={contentTokens}>
+          <SafeFor each={contentTokens}>
             {renderToken}
-          </For>
+          </SafeFor>
         </Show>
 
         {/* <For each={htmlArray()}>

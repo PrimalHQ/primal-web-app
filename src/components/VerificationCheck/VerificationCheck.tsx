@@ -2,7 +2,7 @@ import styles from  "./VerificationCheck.module.scss";
 
 import { Component, createEffect, createSignal, JSXElement, Match, onMount, Show, Switch } from "solid-js";
 import { PrimalUser } from "../../types/primal";
-import { isAccountVerified } from "../../lib/profile";
+import { isAccountVerified, isPrimalNip05 } from "../../lib/profile";
 import { hookForDev } from "../../lib/devTools";
 import { userName } from "../../stores/profile";
 import { LegendCustomizationConfig } from "../../lib/premium";
@@ -25,7 +25,7 @@ const VerificationCheck: Component<{
   const isVerifiedByPrimal = () => {
     const nip05 = props.user?.nip05;
 
-    return isVerified() && nip05 && nip05.endsWith && nip05.endsWith('primal.net');
+    return isVerified() && isPrimalNip05(nip05);
   }
 
   const checkVerification = () => {

@@ -8,6 +8,7 @@ import { getProfileZapList, getUserProfileInfo } from "./lib/profile";
 import { subsTo } from "./sockets";
 import { convertToArticles, convertToNotes } from "./stores/note";
 import { convertToUser } from "./stores/profile";
+import { logError } from "./lib/logger";
 import { FeedPage, FeedRange, NostrEventContent, NostrMentionContent, NostrNoteActionsContent, NostrNoteContent, NostrStatsContent, NostrUserContent, NostrUserZaps, NoteActions, PrimalArticle, PrimalNote, PrimalUser, PrimalZap, TopZap } from "./types/primal";
 import { parseBolt11 } from "./utils";
 import { getFeedItems } from "./lib/search";
@@ -902,6 +903,10 @@ export const fetchUserZaps = (pubkey: string | undefined, subId: string, until =
         for (let i=0; i< zapList.length; i++) {
           const zapContent = zapList[i];
 
+          // Zap receipts are built by third-party servers: skip one that is malformed instead of
+          // failing the whole profile page.
+          try {
+
 
           const bolt11 = (zapContent.tags.find(t => t[0] === 'bolt11') || [])[1];
           const zapEvent = JSON.parse((zapContent.tags.find(t => t[0] === 'description') || [])[1] || '{}');
@@ -949,6 +954,9 @@ export const fetchUserZaps = (pubkey: string | undefined, subId: string, until =
 
           if (!zaps.find(z => z.id === zap.id)) {
             zaps.push(zap);
+          }
+          } catch (e) {
+            logError('Skipping malformed zap receipt: ', e);
           }
         }
 

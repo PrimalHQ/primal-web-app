@@ -1,3 +1,4 @@
+import SafeFor from '../components/SafeFor/SafeFor';
 import { isHexId } from '../lib/url';
 import { A, useNavigate } from "@solidjs/router";
 import { batch, Component, createEffect, createSignal, For, Match, on, Show, Switch } from "solid-js";
@@ -1227,7 +1228,7 @@ const Longform: Component< { naddr: string } > = (props) => {
             </Switch>
 
             <div>
-              <For each={store.replies}>
+              <SafeFor each={store.replies}>
                 {reply => (
                   <Switch>
                     <Match when={reply?.msg.kind === Kind.Text || reply?.msg.kind === Kind.Comment}>
@@ -1254,7 +1255,7 @@ const Longform: Component< { naddr: string } > = (props) => {
                     </Match>
                   </Switch>
                 )}
-              </For>
+              </SafeFor>
             </div>
           </div>
           </Show>

@@ -16,7 +16,7 @@ import ButtonSecondary from '../Buttons/ButtonSecondary';
 import { Select } from '@kobalte/core/select';
 import Loader from '../Loader/Loader';
 import { logInfo } from '../../lib/logger';
-import { getExchangeRate } from '../../lib/membership';
+import { fetchExchangeRate } from '../../lib/premium';
 import AdvancedSearchDialog from '../AdvancedSearch/AdvancedSearchDialog';
 import { accountStore } from '../../stores/accountStore';
 
@@ -116,7 +116,9 @@ const SubscribeToAuthorModal: Component<{
           }
         });
 
-        getExchangeRate(accountStore.publicKey, subId, "USD", walletSocket);
+        // Unsigned lookup: signing it would use the wallet-operation kind that withdrawals use, and a
+        // signer told to remember that approval would then sign withdrawals without asking.
+        fetchExchangeRate(subId, walletSocket, 'USD');
       });
     } else {
       walletSocket?.close();

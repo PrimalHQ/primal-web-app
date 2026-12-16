@@ -1,3 +1,4 @@
+import { isPrimalVerified } from '../../../lib/profile';
 import { Component, createEffect, createSignal, Show } from 'solid-js';
 import { MenuItem, NostrRelaySignedEvent, PrimalNote } from '../../../types/primal';
 
@@ -132,8 +133,7 @@ const NoteReplyHeader: Component<{ note: PrimalNote, openCustomZap?: () => void,
   });
 
   const isVerifiedByPrimal = () => {
-    return !!props.note.user.nip05 &&
-      props.note.user.nip05.endsWith('primal.net');
+    return isPrimalVerified(props.note.user, app?.verifiedUsers);
   }
 
   const noteContextForEveryone: MenuItem[] = [

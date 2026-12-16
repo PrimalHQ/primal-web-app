@@ -1,3 +1,4 @@
+import SafeFor from '../../components/SafeFor/SafeFor';
 import { Component, For, onMount, Show } from 'solid-js';
 import styles from './Explore.module.scss';
 import { useExploreContext } from '../../contexts/ExploreContext';
@@ -54,7 +55,7 @@ const ExplorePeople: Component<{ open?: boolean }> = (props) => {
   return (
     <div class={styles.explorePeople}>
       <div class={styles.peopleGrid}>
-        <For each={explore?.explorePeople}>
+        <SafeFor each={explore?.explorePeople}>
           {user => (
             <A href={app?.actions.profileLink(user.npub) || ''} class={styles.explorePerson}>
               <div class={styles.userImage}>
@@ -106,7 +107,7 @@ const ExplorePeople: Component<{ open?: boolean }> = (props) => {
               </div>
             </A>
           )}
-        </For>
+        </SafeFor>
       </div>
       <Paginator
         isSmall={true}

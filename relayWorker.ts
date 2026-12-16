@@ -5,7 +5,7 @@ import { NostrRelaySignedEvent } from './src/types/primal';
 
 type WorkerMessageType = {
   type: string,
-  eventData?: { event: NostrRelaySignedEvent, relays: string[] },
+  eventData?: { event: NostrRelaySignedEvent, relays: string[], hintRelays?: string[] },
   relays?: string[],
   nwcData?: { event: NostrRelaySignedEvent, nwcConfig: NWCConfig },
 }
@@ -97,8 +97,24 @@ self.addEventListener('message', (e: MessageEvent<WorkerMessageType>) => {
   }
 
   if (type === 'SEND_EVENT' && eventData) {
-    const { event, relays } = eventData;
+    const { event, relays, hintRelays } = eventData;
     self.postMessage({ type: 'ENQUE_EVENT', event });
+
+    // Hint relays are named by other people's events: publish to them once, through a separate pool
+    // without reconnects, and close it afterwards, so they never join the long-lived pool.
+    if (hintRelays && hintRelays.length > 0) {
+      // @ts-ignore
+      const hintPool = new SimplePool({ enablePing: false, enableReconnect: false });
+      const closeHints = () => {
+        try { hintPool.close(hintRelays); } catch (e) { /* already closed */ }
+      };
+      const timer = setTimeout(closeHints, 10_000);
+
+      Promise.allSettled(hintPool.publish(hintRelays, event)).finally(() => {
+        clearTimeout(timer);
+        closeHints();
+      });
+    }
 
     const unsub = relayPool.subscribe(
       relays,

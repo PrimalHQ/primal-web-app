@@ -1,3 +1,4 @@
+import SafeFor from '../../components/SafeFor/SafeFor';
 import { Component, For, onMount } from 'solid-js';
 import styles from './Explore.module.scss';
 import { useExploreContext } from '../../contexts/ExploreContext';
@@ -60,9 +61,9 @@ const ExploreZaps: Component<{ open?: boolean }> = (props) => {
 
   return (
     <div class={styles.exploreZaps}>
-      <For each={explore?.exploreZaps}>
+      <SafeFor each={explore?.exploreZaps}>
         {zap => <ProfileNoteZap zap={zap} subject={getZapSubject(zap)} />  }
-      </For>
+      </SafeFor>
       <Paginator
         isSmall={true}
         loadNextPage={getNextZapPage}

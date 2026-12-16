@@ -44,6 +44,8 @@ import { Tier, TierCost } from "../components/SubscribeToAuthorModal/SubscribeTo
 import { nip19, nip46 } from "../lib/nTools";
 import { logInfo } from "../lib/logger";
 import { isHexId } from "../lib/url";
+import { isSignedBy } from "../lib/verify";
+import { usableBlossomServers } from "../lib/blossom";
 import { Kind } from "../constants";
 import { LegendCustomizationConfig } from "../lib/premium";
 import { StreamingData } from "../lib/streaming";
@@ -553,9 +555,12 @@ export const AppProvider = (props: { children: JSXElement }) => {
 
     if (!blossom || !blossom.tags) return [];
 
-    return blossom.tags.reduce<string[]>((acc, t) => {
+    const servers = blossom.tags.reduce<string[]>((acc, t) => {
       return t[0] === 'server' ? [ ...acc, t[1]] : acc;
     }, []);
+
+    // The list is the author's: limit how many hosts a viewer's browser may be sent to.
+    return usableBlossomServers(servers);
   }
 
   const openProfileQr = (user: PrimalUser) => {
@@ -602,6 +607,12 @@ const handleVerifiedUsersEvent = (content: NostrEventContent, subId?: string) =>
     const wrappedEvent = JSON.parse(content.content) as NostrEventContent;
 
     content = { ...wrappedEvent };
+  }
+
+  // Blossom server lists decide where viewers' browsers send requests, so only keep lists that are
+  // validly signed by their author (the cache could otherwise attribute any list to anyone).
+  if (content.kind === Kind.Blossom && !isSignedBy(content as any, (content as any).pubkey, Kind.Blossom)) {
+    return;
   }
 
   if (events.length === 0) {

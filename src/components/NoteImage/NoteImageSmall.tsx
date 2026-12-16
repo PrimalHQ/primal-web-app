@@ -2,6 +2,7 @@ import { Component, createEffect, createSignal, JSX,  JSXElement,  onMount, Show
 import styles from "./NoteImage.module.scss";
 import { generatePrivateKey } from "../../lib/nTools";
 import { nonScriptUrl } from "../../lib/url";
+import { findBlossomMirror } from "../../lib/blossom";
 import { MediaVariant } from "../../types/primal";
 import { useAppContext } from "../../contexts/AppContext";
 
@@ -70,30 +71,12 @@ const NoteImageSmall: Component<{
     // extract the file hash
     const fileHash = originalSrc.slice(originalSrc.lastIndexOf('/') + 1)
 
-    // Send HEAD requests to each blossom server to check if the resource is there
-    const reqs = userBlossoms.map(url =>
-      new Promise<string>((resolve, reject) => {
-        const separator = url.endsWith('/') ? '' : '/';
-        const resourceUrl = `${url}${separator}${fileHash}`;
-
-        fetch(resourceUrl, { method: 'HEAD' }).
-          then(response => {
-            // Check to see if there is an image there
-            if (response.status === 200) {
-              resolve(resourceUrl);
-            } else {
-              reject('')
-            }
-          }).
-          catch((e) => {
-            reject('');
-          });
-      })
-    );
-
     try {
-      // Wait for at least one req to succeed
-      const blossomUrl = await Promise.any(reqs);
+      // One server at a time, at most a few, cached per file (see lib/blossom.ts).
+      const blossomUrl = await findBlossomMirror(fileHash, userBlossoms);
+
+      // Not found anywhere: fall back like before (alt source or give up) in the catch below.
+      if (!blossomUrl) throw('no_blossom_mirror');
 
       // If found, set image src to the blossom url
       if (blossomUrl.length > 0) {
