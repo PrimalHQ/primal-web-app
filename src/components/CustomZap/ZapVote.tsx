@@ -3,7 +3,7 @@ import { Component, createEffect, createSignal, For, Match, on, Show, Switch } f
 import { defaultZapOptions, Kind } from '../../constants';
 import { useSettingsContext } from '../../contexts/SettingsContext';
 import { hookForDev } from '../../lib/devTools';
-import { zapArticle, zapDVM, zapNote, zapProfile, zapStream, zapVote } from '../../lib/zap';
+import { lastZapError, zapArticle, zapDVM, zapNote, zapProfile, zapStream, zapVote } from '../../lib/zap';
 import { userName } from '../../stores/profile';
 import { toastZapFail, zapCustomOption, actions as tActions, placeholders as tPlaceholders, zapCustomAmount, messages } from '../../translations';
 import { PrimalDVM, PrimalNote, PrimalUser, PrimalUserPoll, ZapOption } from '../../types/primal';
@@ -182,7 +182,7 @@ const ZapVote: Component<{
     }
 
     toast?.sendWarning(
-      intl.formatMessage(toastZapFail),
+      lastZapError || intl.formatMessage(toastZapFail),
     );
 
     props.config?.onFail(option);

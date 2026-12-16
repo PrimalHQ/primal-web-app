@@ -462,6 +462,13 @@ export const apkLink = `https://github.com/PrimalHQ/primal-android-app/releases/
 
 export const defaultZap = { "amount": 42, "message": "Onward 🫡" };
 
+// Quick zaps (one click, no dialog) above this many sats open the zap dialog instead. Adjustable in
+// Settings → Zaps and stored only on this device.
+export const QUICK_ZAP_CAP_DEFAULT = 10_000;
+
+// Upper bound for any zap amount taken from settings (local or synced through the cache server).
+export const ZAP_AMOUNT_HARD_MAX = 1_000_000;
+
 export const defaultZapOptions = [
   { emoji: '👍', amount: 21, message: 'Great post 👍' },
   { emoji: '🚀', amount: 420, message: 'Let\'s go 🚀' },

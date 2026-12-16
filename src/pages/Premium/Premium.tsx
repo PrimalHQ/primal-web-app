@@ -20,7 +20,7 @@ import PremiumSubscriptionOptions, { PremiumOption } from './PremiumSubscription
 import PremiumProfile from './PremiumProfile';
 import PremiumSubscribeModal from './PremiumSubscribeModal';
 import PremiumHighlights from './PremiumHighlights';
-import { sendProfile } from '../../lib/profile';
+import { fetchSignedMetadata, sendProfile } from '../../lib/profile';
 import PremiumSuccessModal from './PremiumSuccessModal';
 import Loader from '../../components/Loader/Loader';
 import PremiumStatusOverview from './PremiumStatusOverview';
@@ -299,44 +299,73 @@ const Premium: Component = () => {
     setPremiumData('name', () => name);
   };
 
+  // True when the membership is bought for the logged-in account itself (not as a gift).
+  const isForSelf = () => !!accountStore.publicKey && premiumData.recipientPubkey === accountStore.publicKey;
+
+  // Sets the user's own nip05/lud16 to the new Primal name. Never runs for a gift: the profile is
+  // signed with the buyer's key, so it must be built from the buyer's own signed kind 0 and nothing
+  // else (premiumData.recipient may be another account, or a copy the cache server altered).
   const updateUserMetadata = async (option?: 'nip05' | 'lud16', force?: boolean) => {
-    const user = premiumData.recipient;
+    const pubkey = accountStore.publicKey;
 
-    if (!user) return;
+    if (!pubkey || !isForSelf()) return;
 
-    const shouldUpdateNip05 = force || user.nip05.endsWith('@primal.net');
-    const shouldUpdateLud16 = force || user.lud16.endsWith('@primal.net');
+    const metadataEvent = await fetchSignedMetadata(pubkey);
+
+    let profile: Record<string, any> = {};
+
+    try {
+      const parsed = metadataEvent ? JSON.parse(metadataEvent.content) : undefined;
+
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw('no-profile');
+
+      profile = parsed;
+    } catch (e) {
+      logError('Premium: no signed profile to update: ', e);
+      toast?.sendWarning(intl.formatMessage(tToast.updateProfileFail));
+      return;
+    }
+
+    const currentNip05 = typeof profile.nip05 === 'string' ? profile.nip05 : '';
+    const currentLud16 = typeof profile.lud16 === 'string' ? profile.lud16 : '';
+
+    const shouldUpdateNip05 = force || currentNip05.endsWith('@primal.net');
+    const shouldUpdateLud16 = force || currentLud16.endsWith('@primal.net');
 
     if (!shouldUpdateLud16 && !shouldUpdateNip05) return;
 
-    let metaUpdate: {nip05?: string, lud16?: string} = {
-      nip05: user.nip05,
-      lud16: user.lud16,
-    };
+    const primalAddress = `${premiumData.name}@primal.net`;
 
-    const nip05 = `${premiumData.name}@primal.net`;
-    const lud16 = `${`${premiumData.name}@primal.net`}`;
+    const metaUpdate: { nip05?: string, lud16?: string } = {};
 
-    if (shouldUpdateNip05 && (!option || option === 'nip05')) {
-      metaUpdate.nip05 = nip05;
+    if (shouldUpdateNip05 && (!option || option === 'nip05') && currentNip05 !== primalAddress) {
+      metaUpdate.nip05 = primalAddress;
     }
 
-    if (shouldUpdateLud16 && (!option || option === 'lud16')) {
-      metaUpdate.lud16 = lud16;
+    if (shouldUpdateLud16 && (!option || option === 'lud16') && currentLud16 !== primalAddress) {
+      metaUpdate.lud16 = primalAddress;
     }
 
-    if (metaUpdate.lud16 === user.lud16 && metaUpdate.nip05 === user.nip05) return;
+    if (Object.keys(metaUpdate).length === 0) return;
 
-    const { success, note } = await sendProfile({ ...user, ...metaUpdate });
+    // Only nip05/lud16 change; every other field is kept exactly as in the signed profile.
+    const { success, note } = await sendProfile({ ...profile, ...metaUpdate });
 
-    if (success && note) {
+    if (success && note && isForSelf()) {
       const prof = JSON.parse(note.content)
-      premiumData.recipientPubkey && updateAccountProfile(premiumData.recipientPubkey);
-      setPremiumData('recipient', () => ({...prof}));
+      updateAccountProfile(pubkey);
+      setPremiumData('recipient', (r) => ({ ...r, ...prof }));
       toast?.sendSuccess(intl.formatMessage(tToast.updateProfileSuccess));
       return;
     }
   }
+
+  // Success text for a completed purchase; a gift also tells the buyer what the recipient has to do.
+  const purchaseSuccessMessage = (message: string) => {
+    if (isForSelf()) return message;
+
+    return `${message} ${intl.formatMessage(t.giftAddressNote, { address: `${premiumData.name}@primal.net` })}`;
+  };
 
   const checkName = async () => {
     if (!premiumSocket) return;
@@ -424,7 +453,7 @@ const Premium: Component = () => {
           setPremiumData('openSubscribe', () => false);
           setPremiumData('openSuccess', () => true);
           // @ts-ignore
-          setPremiumData('successMessage', () => intl.formatMessage(t.subOptions.success[premiumData.selectedSubOption.duration]));
+          setPremiumData('successMessage', () => purchaseSuccessMessage(intl.formatMessage(t.subOptions.success[premiumData.selectedSubOption.duration])));
         }
       }
 
@@ -462,7 +491,7 @@ const Premium: Component = () => {
           })
           setPremiumData('openLegend', () => false);
           setPremiumData('openSuccess', () => true);
-          setPremiumData('successMessage', () => intl.formatMessage(t.subOptions.success.legend));
+          setPremiumData('successMessage', () => purchaseSuccessMessage(intl.formatMessage(t.subOptions.success.legend)));
         }
       }
 
@@ -1207,6 +1236,7 @@ const Premium: Component = () => {
               <PremiumStatusOverview
                 data={premiumData}
                 setData={setPremiumData}
+                hideApply={!isForSelf()}
                 profile={accountStore.activeUser}
                 updateUserMetadata={updateUserMetadata}
                 onExtendPremium={() => handlePremiumAction('extendSubscription')}

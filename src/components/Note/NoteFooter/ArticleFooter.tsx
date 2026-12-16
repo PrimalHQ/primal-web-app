@@ -1,3 +1,4 @@
+import { QUICK_ZAP_CAP_DEFAULT } from '../../../constants';
 import { batch, Component, createEffect, Show } from 'solid-js';
 import { MenuItem, PrimalArticle, ZapOption } from '../../../types/primal';
 import { sendArticleRepost } from '../../../lib/notes';
@@ -322,6 +323,13 @@ const ArticleFooter: Component<{
     const amount = settings?.defaultZap.amount || 10;
     const message = settings?.defaultZap.message || '';
     const emoji = settings?.defaultZap.emoji;
+
+    // Large amounts need an explicit choice in the zap dialog, not a single click.
+    if (amount > (settings?.quickZapCap || QUICK_ZAP_CAP_DEFAULT)) {
+      props.customZapInfo && app?.actions.openCustomZapModal(props.customZapInfo);
+      props.updateState('isZapping', () => true);
+      return;
+    }
 
     batch(() => {
       props.updateState('isZapping', () => true);

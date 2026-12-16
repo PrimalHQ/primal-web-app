@@ -1,6 +1,6 @@
 import { createStore } from "solid-js/store";
 import { useToastContext } from "../components/Toaster/Toaster";
-import { NotificationType, andRD, andVersion, contentScope, defaultContentModeration, defaultFeeds, defaultNotificationAdditionalSettings, defaultNotificationSettings, defaultZap, defaultZapOptions, iosRD, iosVersion, nostrHighlights, themes, trendingScope } from "../constants";
+import { NotificationType, andRD, andVersion, contentScope, defaultContentModeration, defaultFeeds, defaultNotificationAdditionalSettings, defaultNotificationSettings, defaultZap, defaultZapOptions, QUICK_ZAP_CAP_DEFAULT, ZAP_AMOUNT_HARD_MAX, iosRD, iosVersion, nostrHighlights, themes, trendingScope } from "../constants";
 import {
   createContext,
   createEffect,
@@ -30,7 +30,7 @@ import {
   updateAvailableFeeds,
   updateAvailableFeedsTop
 } from "../lib/availableFeeds";
-import { readSystemDarkMode, saveAnimated, saveHomeFeeds, saveNWC, saveNWCActive, savePrimalProxySettings, saveReadsFeeds, saveSystemDarkMode, saveTheme } from "../lib/localStore";
+import { readQuickZapCap, readSystemDarkMode, saveAnimated, saveQuickZapCap, saveHomeFeeds, saveNWC, saveNWCActive, savePrimalProxySettings, saveReadsFeeds, saveSystemDarkMode, saveTheme } from "../lib/localStore";
 import { getDefaultSettings, getHomeSettings, getNWCSettings, getReadsSettings, getSettings, sendSettings, setHomeSettings, setReadsSettings } from "../lib/settings";
 import { APP_ID } from "../App";
 import { useIntl } from "@cookbook/solid-intl";
@@ -61,6 +61,7 @@ export type SettingsContextStore = {
   defaultFeed: PrimalFeed,
   defaultZap: ZapOption,
   availableZapOptions: ZapOption[],
+  quickZapCap: number,
   defaultZapAmountOld: number,
   zapOptionsOld: number[],
   notificationSettings: Record<string, boolean>,
@@ -83,6 +84,7 @@ export type SettingsContextStore = {
     setDefaultZapAmount: (option: ZapOption, temp?: boolean) => void,
     setZapOptions: (option: ZapOption, index: number, temp?: boolean) => void,
     resetZapOptionsToDefault: (temp?: boolean) => void,
+    setQuickZapCap: (cap: number) => void,
     updateNotificationSettings: (key: string, value: boolean, temp?: boolean) => void,
     updateNotificationSettingsBulk: (entries: Record<string, boolean>, temp?: boolean) => void,
     updateNotificationAdditionalSettings: (key: string, value: boolean, temp?: boolean) => void,
@@ -112,6 +114,40 @@ export type SettingsContextStore = {
   }
 }
 
+// Zap amounts and messages come from settings synced through the cache server, so they are
+// untrusted: keep amounts to whole sats within bounds and messages/emoji to short strings.
+export const sanitizeZapAmount = (value: unknown, fallback: number) => {
+  const amount = typeof value === 'number' ? value : parseInt(`${value}`);
+
+  if (!Number.isFinite(amount) || amount < 1) return fallback;
+
+  return Math.min(Math.floor(amount), ZAP_AMOUNT_HARD_MAX);
+};
+
+export const sanitizeZapOption = (option: unknown, fallback: ZapOption): ZapOption => {
+  if (!option || typeof option !== 'object') return { ...fallback };
+
+  const o = option as ZapOption;
+  const result: ZapOption = {
+    amount: sanitizeZapAmount(o.amount, fallback.amount || 1),
+    message: typeof o.message === 'string' ? o.message.slice(0, 200) : (fallback.message || ''),
+  };
+
+  if (typeof o.emoji === 'string') {
+    result.emoji = o.emoji.slice(0, 16);
+  } else if (fallback.emoji) {
+    result.emoji = fallback.emoji;
+  }
+
+  return result;
+};
+
+export const sanitizeZapOptions = (options: unknown): ZapOption[] => {
+  if (!Array.isArray(options) || options.length === 0) return defaultZapOptions.map(o => ({ ...o }));
+
+  return defaultZapOptions.map((fallback, i) => sanitizeZapOption(options[i], fallback));
+};
+
 export const initialData = {
   locale: 'en-us',
   theme: 'sunrise',
@@ -126,6 +162,7 @@ export const initialData = {
   defaultFeed: defaultFeeds[0],
   defaultZap: defaultZap,
   availableZapOptions: defaultZapOptions,
+  quickZapCap: QUICK_ZAP_CAP_DEFAULT,
   defaultZapAmountOld: 21,
   zapOptionsOld: [21, 420, 1_000, 5_000, 10_000, 100_000],
   notificationSettings: { ...defaultNotificationSettings },
@@ -192,16 +229,24 @@ export const SettingsProvider = (props: { children: ContextChildren }) => {
   }
 
   const setDefaultZapAmount = (option: ZapOption, temp?: boolean) => {
-    updateStore('defaultZap', () => option);
+    // Callers pass partial options (e.g. only the amount): merge before sanitizing.
+    updateStore('defaultZap', () => sanitizeZapOption({ ...store.defaultZap, ...option }, defaultZap));
 
     !temp && saveSettings();
   };
 
   const setZapOptions = (option: ZapOption, index: number, temp?: boolean) => {
-    updateStore('availableZapOptions', index, () => ({ ...option }));
+    updateStore('availableZapOptions', index, () => sanitizeZapOption({ ...store.availableZapOptions[index], ...option }, defaultZapOptions[index] || defaultZap));
 
 
     !temp && saveSettings();
+  };
+
+  const setQuickZapCap = (cap: number) => {
+    const value = sanitizeZapAmount(cap, QUICK_ZAP_CAP_DEFAULT);
+
+    updateStore('quickZapCap', () => value);
+    saveQuickZapCap(accountStore.publicKey, value);
   };
 
   const resetZapOptionsToDefault = (temp?: boolean) => {
@@ -216,8 +261,8 @@ export const SettingsProvider = (props: { children: ContextChildren }) => {
           let options = settings.zapConfig;
           let amount = settings.zapDefault;
 
-          updateStore('availableZapOptions', () => options);
-          updateStore('defaultZap', () => amount);
+          updateStore('availableZapOptions', () => sanitizeZapOptions(options));
+          updateStore('defaultZap', () => sanitizeZapOption(amount, defaultZap));
 
 
           !temp && saveSettings();
@@ -722,8 +767,8 @@ export const SettingsProvider = (props: { children: ContextChildren }) => {
           let zapOptions = settings.zapConfig;
           let zapAmount = settings.zapDefault;
 
-          updateStore('defaultZap', () => zapAmount);
-          updateStore('availableZapOptions', () => zapOptions);
+          updateStore('defaultZap', () => sanitizeZapOption(zapAmount, defaultZap));
+          updateStore('availableZapOptions', () => sanitizeZapOptions(zapOptions));
         }
         catch (e) {
           logError('Error parsing settings response: ', e);
@@ -752,6 +797,8 @@ export const SettingsProvider = (props: { children: ContextChildren }) => {
     if (!pubkey) {
       return;
     }
+
+    updateStore('quickZapCap', () => sanitizeZapAmount(readQuickZapCap(pubkey), QUICK_ZAP_CAP_DEFAULT));
 
     updateStore('homeFeedsReloaded', () => false);
     updateStore('readsFeedsReloaded', () => false);
@@ -810,16 +857,16 @@ export const SettingsProvider = (props: { children: ContextChildren }) => {
             setDefaultZapAmount(zapDefault, true);
           }
           else {
-            setDefaultZapAmount({ ...defaultZap, amount: defaultZapAmount }, true);
+            setDefaultZapAmount({ ...defaultZap, amount: sanitizeZapAmount(defaultZapAmount, defaultZap.amount) }, true);
           }
 
           // If new setting is missing, merge with the old setting
           if (zapConfig) {
-            updateStore('availableZapOptions', () => [...zapConfig]);
+            updateStore('availableZapOptions', () => sanitizeZapOptions(zapConfig));
           }
           else {
-            const newConfig = defaultZapOptions.map((o, i) => ({ ...o, amount: zapOptions[i]}));
-            updateStore('availableZapOptions', () => [...newConfig]);
+            const newConfig = defaultZapOptions.map((o, i) => ({ ...o, amount: Array.isArray(zapOptions) ? zapOptions[i] : undefined }));
+            updateStore('availableZapOptions', () => sanitizeZapOptions(newConfig));
           }
 
           updateStore('defaultZapAmountOld' , () => defaultZapAmount);
@@ -1112,6 +1159,7 @@ export const SettingsProvider = (props: { children: ContextChildren }) => {
       setDefaultZapAmount,
       setZapOptions,
       resetZapOptionsToDefault,
+      setQuickZapCap,
       updateNotificationSettings,
       updateNotificationSettingsBulk,
       updateNotificationAdditionalSettings,

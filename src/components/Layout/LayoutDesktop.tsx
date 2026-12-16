@@ -71,9 +71,7 @@ const LayoutDesktop: Component<{
 
                   <div class={styles.leftFooter}>
                     <EventQueueWidget isSmall={true} />
-                    <Show when={location.pathname !== '/new'}>
-                      <ProfileWidget hideName={true} />
-                    </Show>
+                    <ProfileWidget hideName={true} />
                   </div>
                 </div>
               </div>
@@ -88,16 +86,11 @@ const LayoutDesktop: Component<{
 
                   <div class={styles.leftContent}>
                     <NavMenu />
-                    <Show when={location.pathname === '/new'}>
-                      <div class={styles.overlay}></div>
-                    </Show>
                   </div>
 
                   <div class={styles.leftFooter}>
                     <EventQueueWidget />
-                    <Show when={location.pathname !== '/new'}>
-                      <ProfileWidget />
-                    </Show>
+                    <ProfileWidget />
                   </div>
                 </div>
               </div>

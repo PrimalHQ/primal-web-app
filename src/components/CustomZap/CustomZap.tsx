@@ -3,7 +3,7 @@ import { Component, createEffect, createSignal, For } from 'solid-js';
 import { defaultZapOptions, Kind } from '../../constants';
 import { useSettingsContext } from '../../contexts/SettingsContext';
 import { hookForDev } from '../../lib/devTools';
-import { zapArticle, zapDVM, zapNote, zapProfile, zapStream } from '../../lib/zap';
+import { lastZapError, zapArticle, zapDVM, zapNote, zapProfile, zapStream } from '../../lib/zap';
 import { userName } from '../../stores/profile';
 import { toastZapFail, zapCustomOption, actions as tActions, placeholders as tPlaceholders, zapCustomAmount } from '../../translations';
 import { PrimalDVM, PrimalNote, PrimalUser, PrimalUserPoll, ZapOption } from '../../types/primal';
@@ -171,6 +171,7 @@ const CustomZap: Component<{
           selectedValue().amount || 0,
           selectedValue().message,
           accountStore.activeRelays,
+          accountStore.activeNWC,
           );
 
           handleZap(success);
@@ -199,7 +200,7 @@ const CustomZap: Component<{
         }
 
         toast?.sendWarning(
-          intl.formatMessage(toastZapFail),
+          lastZapError || intl.formatMessage(toastZapFail),
         );
 
         props.onFail(selectedValue());
@@ -215,7 +216,7 @@ const CustomZap: Component<{
     }
 
     toast?.sendWarning(
-      intl.formatMessage(toastZapFail),
+      lastZapError || intl.formatMessage(toastZapFail),
     );
 
     props.onFail(selectedValue());

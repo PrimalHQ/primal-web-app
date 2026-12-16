@@ -4,6 +4,7 @@ import { convertToUser, userName } from "../stores/profile";
 import { EmojiOption, MembershipStatus, NostrRelays, NostrRelaySignedEvent, NostrStats, PrimalArticleFeed, PrimalDVM, PrimalFeed, PrimalUser, SelectionOption, SenderMessageCount, UserRelation, UserStats } from "../types/primal";
 import { LegendCustomizationConfig } from "./premium";
 import { StreamingData } from "./streaming";
+import { verifyEvent } from "./nTools";
 
 export type LocalStore = {
   following: string[],
@@ -59,6 +60,8 @@ export type LocalStore = {
   legendCustomization: LegendCustomizationConfig | undefined,
   membershipStatus: MembershipStatus | undefined,
   eventQueue: NostrRelaySignedEvent[] | undefined,
+  // Kept only on this device on purpose: a value synced through the cache server could be raised by it.
+  quickZapCap: number | undefined,
 };
 
 export type UploadTime = {
@@ -122,6 +125,7 @@ export const emptyStorage: LocalStore = {
   legendCustomization: undefined,
   membershipStatus: undefined,
   eventQueue: undefined,
+  quickZapCap: undefined,
 }
 
 export const storageName = (pubkey?: string) => {
@@ -958,16 +962,58 @@ export const loadMembershipStatus = (pubkey: string | undefined) => {
 };
 
 
-export const loadEventQueue = (pubkey: string) => {
+export const saveQuickZapCap = (pubkey: string | undefined, cap: number) => {
+  if (!pubkey) return;
+
   const store = getStorage(pubkey);
 
-  return store.eventQueue || [];
+  store.quickZapCap = cap;
+
+  setStorage(pubkey, store);
+};
+
+export const readQuickZapCap = (pubkey: string | undefined) => {
+  if (!pubkey) return undefined;
+
+  const cap = getStorage(pubkey).quickZapCap;
+
+  return typeof cap === 'number' ? cap : undefined;
+};
+
+// Only events this account already signed are kept across sessions. localStorage can be written by
+// any script on the origin, so an unsigned (or someone else's) item found there must never be
+// signed or published automatically. Unsigned retries stay in memory for the current session.
+export const isOwnSignedEvent = (event: NostrRelaySignedEvent | undefined, pubkey: string | undefined) => {
+  if (!event || !pubkey || !event.sig || event.pubkey !== pubkey) return false;
+
+  try {
+    return verifyEvent({ ...event });
+  } catch {
+    return false;
+  }
+};
+
+export const loadEventQueue = (pubkey: string) => {
+  const store = getStorage(pubkey);
+  const queue = Array.isArray(store.eventQueue) ? store.eventQueue : [];
+
+  return queue.filter(e => isOwnSignedEvent(e, pubkey));
 };
 
 export const saveEventQueue = (pubkey: string, eventQueue: NostrRelaySignedEvent[]) => {
   let store = getStorage(pubkey);
 
-  store.eventQueue = [ ...eventQueue ];
+  store.eventQueue = eventQueue.filter(e => isOwnSignedEvent(e, pubkey)).map(e => ({ ...e }));
+
+  setStorage(pubkey, store);
+};
+
+export const clearEventQueue = (pubkey: string | undefined) => {
+  if (!pubkey) return;
+
+  let store = getStorage(pubkey);
+
+  store.eventQueue = [];
 
   setStorage(pubkey, store);
 };

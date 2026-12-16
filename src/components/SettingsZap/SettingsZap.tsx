@@ -42,6 +42,19 @@ const SettingsZap: Component<{ id?: string }> = (props) => {
     }, 500)
   };
 
+  const changeQuickZapCap = (e: InputEvent) => {
+    debounce(() => {
+      const target = e.target as HTMLInputElement;
+      const cap = parseInt(target.value);
+
+      if (isNaN(cap)) {
+        return;
+      }
+
+      settings?.actions.setQuickZapCap(cap);
+    }, 500)
+  };
+
   const changeDefaultZapMessage = (e: InputEvent) => {
     debounce(() => {
       const target = e.target as HTMLInputElement;
@@ -103,6 +116,25 @@ const SettingsZap: Component<{ id?: string }> = (props) => {
             value={settings?.defaultZap.message}
             onInput={changeDefaultZapMessage}
           />
+        </div>
+      </div>
+      <div class={styles.defaultZaps}>
+        <div class={styles.caption}>
+          {intl.formatMessage(t.quickZapCap)}
+        </div>
+        <div
+          class={styles.zapInput}
+        >
+          <input
+            class={styles.defAmount}
+            type='text'
+            inputMode='numeric'
+            value={settings?.quickZapCap}
+            onInput={changeQuickZapCap}
+          />
+        </div>
+        <div class={styles.caption}>
+          {intl.formatMessage(t.quickZapCapDescription)}
         </div>
       </div>
       <div class={styles.customZaps}>

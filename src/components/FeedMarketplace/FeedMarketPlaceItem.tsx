@@ -1,3 +1,4 @@
+import { QUICK_ZAP_CAP_DEFAULT } from '../../constants';
 import { useIntl } from '@cookbook/solid-intl';
 import { Component, createEffect, For, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -268,6 +269,13 @@ const FeedMarketItem: Component<{
     const message = settings?.defaultZap.message || '';
     const emoji = settings?.defaultZap.emoji;
 
+    // Large amounts need an explicit choice in the zap dialog, not a single click.
+    if (amount > (settings?.quickZapCap || QUICK_ZAP_CAP_DEFAULT)) {
+      app?.actions.openCustomZapModal(customZapInfo());
+      setState('isZapping', () => true);
+      return;
+    }
+
     setState('satszapped', (sz) => sz + (amount || 0));
     setState('isZapping', () => true);
 
@@ -289,6 +297,7 @@ const FeedMarketItem: Component<{
         amount,
         message,
         accountStore.activeRelays,
+        accountStore.activeNWC,
       );
 
       setState('isZapping', () => false);

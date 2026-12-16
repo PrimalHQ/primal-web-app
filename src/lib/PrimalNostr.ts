@@ -9,20 +9,6 @@ import { logError } from './logger';
 
 export const [currentPin, setCurrentPin] = createSignal('');
 
-export const [tempNsec, setTempNsec] = createSignal<string | undefined>();
-
-export const generateKeys = (forceNewKey?: boolean) => {
-  let sec = generatePrivateKey();
-  let nsec = readSecFromStorage();
-
-  if (forceNewKey) {
-    nsec = nip19.nsecEncode(sec);
-  }
-
-  const pubkey = getPublicKey(sec);
-
-  return { sec, nsec, pubkey };
-};
 
 export const encryptWithPin = async (pin: string, text: string) => {
   try {
@@ -85,7 +71,11 @@ export const decryptWithPin = async (pin: string, cipher: string) => {
 
 export const PrimalNostr: (pk?: string) => NostrExtension = (pk?: string) => {
   const getSec = async () => {
-    let sec: string = pk || readSecFromStorage() || tempNsec() || generateNsec();
+    // Never fall back to a freshly generated key: signing with a throwaway key would publish events
+    // (profile, follows, relays) under an account the user doesn't control.
+    let sec = pk || readSecFromStorage();
+
+    if (!sec) throw('no-key');
 
     if (sec.startsWith(pinEncodePrefix)) {
       sec = await decryptWithPin(currentPin(), sec);

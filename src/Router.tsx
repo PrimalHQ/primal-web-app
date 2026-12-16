@@ -15,7 +15,17 @@ import { useSearchContext } from './contexts/SearchContext';
 import { useDMContext } from './contexts/DMContext';
 import { generateNsec, nip19, nip44 } from './lib/nTools';
 import Blossom from './pages/Settings/Blossom';
-import { accountStore } from './stores/accountStore';
+import { accountStore, showCreateAccount } from './stores/accountStore';
+
+// The old in-browser sign-up page used to live at /new. Accounts are now created in the mobile app,
+// so keep old links working: go home and, for a visitor who isn't signed in, show how to sign up.
+const NewAccountRedirect: Component = () => {
+  if (!accountStore.publicKey && !localStorage.getItem('pubkey')) {
+    showCreateAccount();
+  }
+
+  return <Navigate href="/home" />;
+};
 
 const Home = lazy(() => import('./pages/Home'));
 const Reads = lazy(() => import('./pages/Reads'));
@@ -35,7 +45,6 @@ const NotFound = lazy(() => import('./pages/NotFound'));
 const EditProfile = lazy(() => import('./pages/EditProfile'));
 const Profile = lazy(() => import('./pages/Profile'));
 const Mutelist = lazy(() => import('./pages/Mutelist'));
-const CreateAccount = lazy(() => import('./pages/CreateAccount'));
 const Premium = lazy(() => import('./pages/Premium/Premium'));
 const Legends = lazy(() => import('./pages/Premium/Legends'));
 const Premiums = lazy(() => import('./pages/Premium/Premiums'));
@@ -187,7 +196,7 @@ const AppRouter: Component = () => {
           {/* <Route path="/search/:query" component={Search} /> */}
           {/* <Route path="/rest" component={Explore} /> */}
           <Route path="/mutelist/:npub" component={Mutelist} />
-          <Route path="/new" component={CreateAccount} />
+          <Route path="/new" component={NewAccountRedirect} />
           <Route path="/feeds">
             <Route path="/" component={Feeds} />
             <Route path="/:query" component={Feed} />

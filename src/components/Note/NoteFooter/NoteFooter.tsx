@@ -23,7 +23,7 @@ import { SetStoreFunction } from 'solid-js/store';
 import BookmarkNote from '../../BookmarkNote/BookmarkNote';
 import { readSecFromStorage } from '../../../lib/localStore';
 import { useNavigate } from '@solidjs/router';
-import { Kind } from '../../../constants';
+import { Kind, QUICK_ZAP_CAP_DEFAULT } from '../../../constants';
 import { APP_ID } from '../../../App';
 import {
   accountStore,
@@ -396,6 +396,13 @@ const NoteFooter: Component<{
     const amount = settings?.defaultZap.amount || 10;
     const message = settings?.defaultZap.message || '';
     const emoji = settings?.defaultZap.emoji;
+
+    // Large amounts need an explicit choice in the zap dialog, not a single click.
+    if (amount > (settings?.quickZapCap || QUICK_ZAP_CAP_DEFAULT)) {
+      props.customZapInfo && app?.actions.openCustomZapModal(props.customZapInfo);
+      props.updateState && props.updateState('isZapping', () => true);
+      return;
+    }
 
     batch(() => {
       props.updateState && props.updateState('isZapping', () => true);

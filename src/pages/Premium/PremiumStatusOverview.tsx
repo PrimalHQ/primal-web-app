@@ -26,6 +26,7 @@ const PremiumStatusOverview: Component<{
   setData: SetStoreFunction<PremiumStore>,
   profile?: PrimalUser,
   updateUserMetadata: (option?: 'nip05' | 'lud16') => void,
+  hideApply?: boolean,
   onExtendPremium?: () => void,
   onManagePremium?: () => void,
   getExchangeRate?: () => void,
@@ -67,6 +68,7 @@ const PremiumStatusOverview: Component<{
         data={props.data}
         expanded={true}
         updateUserMetadata={props.updateUserMetadata}
+        hideApply={props.hideApply}
       />
 
       {/* <Show when={isLegend()}> */}

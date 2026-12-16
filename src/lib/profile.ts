@@ -1,8 +1,9 @@
-import { nip05, nip19 } from "../lib/nTools";
+import { nip05, nip19, verifyEvent } from "../lib/nTools";
 import { Kind, minKnownProfiles, settingsApp, settingsDescription } from "../constants";
-import { sendMessage } from "../sockets";
+import { sendMessage, subsTo } from "../sockets";
 import { userName } from "../stores/profile";
-import { Filterlist, NostrRelays, PrimalUser, SendNoteResult, VanityProfiles } from "../types/primal";
+import { Filterlist, NostrRelays, NostrUserContent, PrimalUser, SendNoteResult, VanityProfiles } from "../types/primal";
+import { uuidv4 } from "../utils";
 import { logError } from "./logger";
 import { signEvent } from "./nostrAPI";
 import { sendEvent, SendEventOpts } from "./notes";
@@ -42,6 +43,60 @@ export const getUserProfileInfo = (pubkey: string | undefined, user_pubkey: stri
     {cache: ["user_profile", payload]},
   ]));
 }
+
+// True if the event is a kind 0 signed by `pubkey` itself. Profiles that come from the cache server
+// are not trusted on their own: the cache could rewrite any field (e.g. the lightning address).
+export const isSignedMetadataOf = (event: NostrUserContent | undefined, pubkey: string | undefined): event is NostrUserContent => {
+  if (!event || !pubkey || event.kind !== Kind.Metadata || event.pubkey !== pubkey) return false;
+
+  try {
+    // @ts-ignore NostrUserContent is a signed event; verifyEvent also checks the id.
+    return verifyEvent({ ...event, created_at: event.created_at || 0 });
+  } catch {
+    return false;
+  }
+};
+
+// Fetches the user's kind 0 and returns the newest one that is validly signed by that user,
+// or undefined if there is none (or the cache doesn't answer within `timeout`).
+export const fetchSignedMetadata = (pubkey: string | undefined, timeout = 8_000) => {
+  return new Promise<NostrUserContent | undefined>((resolve) => {
+    if (!pubkey) {
+      resolve(undefined);
+      return;
+    }
+
+    const subId = `signed_metadata_${uuidv4()}`;
+    let newest: NostrUserContent | undefined;
+    let done = false;
+
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      unsub();
+      resolve(newest);
+    };
+
+    const unsub = subsTo(subId, {
+      onEvent: (_, content) => {
+        const event = content as NostrUserContent;
+
+        if (!isSignedMetadataOf(event, pubkey)) return;
+
+        if (!newest || (event.created_at || 0) > (newest.created_at || 0)) {
+          newest = { ...event };
+        }
+      },
+      onEose: finish,
+      onNotice: finish,
+    });
+
+    const timer = setTimeout(finish, timeout);
+
+    getUserProfileInfo(pubkey, undefined, subId);
+  });
+};
 
 export const isUserFollowing = (pubkey: string | undefined, user_pubkey: string | undefined, subid: string) => {
   if (!pubkey || !user_pubkey) {

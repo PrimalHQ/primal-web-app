@@ -2135,6 +2135,16 @@ export const settings = {
     defaultMessage: 'Restoring default feeds will erase all your custom feed settings',
     description: 'Label explaining the impact of restoring default feeds',
   },
+  quickZapCap: {
+    id: 'settings.quickZapCap',
+    defaultMessage: 'Confirm quick zaps above (sats):',
+    description: 'Caption for the quick zap limit setting',
+  },
+  quickZapCapDescription: {
+    id: 'settings.quickZapCapDescription',
+    defaultMessage: 'A one-click zap larger than this opens the zap dialog instead. This setting is stored only on this device.',
+    description: 'Explanation of the quick zap limit setting',
+  },
   zapsRestoreConfirm: {
     id: 'settings.zapsRestoreConfirm',
     defaultMessage: 'This action will restore all your zap settings to their default values',
@@ -2937,6 +2947,11 @@ export const reactionsModal = {
 };
 
 export const premium = {
+  giftAddressNote: {
+    id: 'pages.premium.giftAddressNote',
+    defaultMessage: 'Ask the recipient to set {address} as their Nostr address and lightning address.',
+    description: 'Shown after buying Premium for someone else: the buyer cannot change the recipient\'s profile',
+  },
   labels: {
     foreverPremium: {
       id: 'pages.premium.labes.foreverPremium',

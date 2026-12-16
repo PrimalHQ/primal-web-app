@@ -66,6 +66,8 @@ import {
   readRelaySettings,
   saveEventQueue,
   loadEventQueue,
+  clearEventQueue,
+  isOwnSignedEvent,
   readPrimalProxySettings,
 } from "../lib/localStore";
 
@@ -546,6 +548,12 @@ export const initAccountStore: AccountStore = {
 
     const processedEvents = await processArrayUntilFailure<NostrRelaySignedEvent>([...queue], (item) => {
       return new Promise<void>(async (resolve, reject) => {
+        // A signed item must be this account's own, validly signed event. Drop anything else.
+        if (item.sig && !isOwnSignedEvent(item, pubkey)) {
+          resolve();
+          return;
+        }
+
         if (!item.sig) {
           try {
             const event = await signEvent(item);
@@ -738,6 +746,7 @@ export const initAccountStore: AccountStore = {
   }
 
   export const logout = () => {
+    clearEventQueue(accountStore.publicKey);
     updateAccountStore('sec', () => undefined);
     clearSec();
     setPublicKey(undefined);
@@ -2235,12 +2244,12 @@ export const initAccountStore: AccountStore = {
     // Drop any read requests left in the persisted queue (e.g. enqueued by an
     // older build) so the monitor never retries them and reopens the signer
     // dialog. Persist the cleaned queue so they don't reload next time.
+    // loadEventQueue keeps only events this account signed; anything else found in storage
+    // (e.g. planted by injected script) is dropped here and never signed.
     const storedQueue = loadEventQueue(pubkey);
     const eventQueue = storedQueue.filter(e => !isReadQueuedEvent(e));
 
-    if (eventQueue.length !== storedQueue.length) {
-      saveEventQueue(pubkey, eventQueue);
-    }
+    saveEventQueue(pubkey, eventQueue);
 
     updateAccountStore('eventQueue', () => [ ...eventQueue]);
 
