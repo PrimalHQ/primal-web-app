@@ -5,7 +5,8 @@ import QrCode from '../../components/QrCode/QrCode';
 import TransactionAmount from '../../components/TransactionAmount/TransactionAmount';
 import { PrimalPremiumSubscription, PremiumStore } from './Premium';
 
-import { Stripe, StripeEmbeddedCheckout } from '@stripe/stripe-js';
+import type { StripeEmbeddedCheckout } from '@stripe/stripe-js';
+import { getStripe } from '../../lib/stripe';
 import styles from './Premium.module.scss';
 import { subsTo } from '../../sockets';
 import { subTo } from '../../lib/sockets';
@@ -24,7 +25,6 @@ const PremiumStripeModal: Component<{
   getSocket: () => WebSocket | undefined,
   subscription: PrimalPremiumSubscription,
   allowSubscriptionChange?: boolean,
-  stripe?: Stripe,
   data: PremiumStore,
 }> = (props) => {
 
@@ -110,7 +110,11 @@ const PremiumStripeModal: Component<{
         throw ('failed_to_init_stripe');
       }
 
-      checkout = await props.stripe?.initEmbeddedCheckout({
+      // Stripe is loaded only now, when the user chose to pay by card.
+      const stripe = await getStripe();
+      if (!stripe) throw ('failed_to_load_stripe');
+
+      checkout = await stripe.initEmbeddedCheckout({
         fetchClientSecret: () => new Promise((res) => res(clientSecret)),
         onComplete: handleComplete
       });

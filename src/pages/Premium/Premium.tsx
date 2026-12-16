@@ -56,7 +56,6 @@ import PremiumManageModal from './PremiumManageModal';
 import PremiumLegendLeaderBoard from './PremiumLegendLeaderboard';
 import PremiumStripeModal from './PremiumStripeModal';
 import PrimalProInfoDialog from './PrimalProInfoDialog';
-import {loadStripe, Stripe} from '@stripe/stripe-js';
 import PremiumFailModal from './PremiumFailModal';
 import { accountStore, clearPremiumRemider, hasPublicKey, showGetStarted, updateAccountProfile } from '../../stores/accountStore';
 
@@ -172,18 +171,6 @@ const Premium: Component = () => {
   let renameInput: HTMLInputElement | undefined;
 
   let premiumSocket: WebSocket | undefined;
-
-  const [stripe, setStripe] = createSignal<Stripe>();
-
-  const initStripe = async () => {
-    const stripe = await loadStripe('pk_live_51RVHYpFwkeNa1BHGECLthTjCyKDMtxQKCvIELbfjm1eE5yMMSwkJB44zcbioVWDCLhpKpkbL3wVhfWGvp6NTyHjf00TSUW1RVL');
-    // @ts-ignore
-    setStripe(stripe);
-  }
-
-  onMount(() => {
-    initStripe();
-  });
 
 
   const [premiumData, setPremiumData] = createStore<PremiumStore>({
@@ -1280,7 +1267,6 @@ const Premium: Component = () => {
           <PremiumStripeModal
             open={premiumData.openStripe}
             setOpen={(v: boolean) => setPremiumData('openStripe', () => v)}
-            stripe={stripe()}
             getSocket={() => premiumSocket}
             data={premiumData}
             onSuccess={() => {
