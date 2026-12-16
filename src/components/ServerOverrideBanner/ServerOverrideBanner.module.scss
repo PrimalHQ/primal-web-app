@@ -1,0 +1,34 @@
+.banner {
+  position: sticky;
+  top: 0;
+  z-index: 1100;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background-color: var(--warning-color, #e5a00d);
+  color: #111;
+  font-size: 14px;
+  line-height: 18px;
+  text-align: center;
+
+  .host {
+    font-weight: 700;
+    word-break: break-all;
+  }
+
+  button {
+    margin: 0;
+    padding: 4px 12px;
+    width: auto;
+    border: 1px solid #111;
+    border-radius: 4px;
+    background: transparent;
+    color: #111;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}

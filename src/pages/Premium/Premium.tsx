@@ -349,7 +349,9 @@ const Premium: Component = () => {
     if (Object.keys(metaUpdate).length === 0) return;
 
     // Only nip05/lud16 change; every other field is kept exactly as in the signed profile.
-    const { success, note } = await sendProfile({ ...profile, ...metaUpdate });
+    // Runs when the purchase completes (or from the apply buttons): the user's action was the
+    // purchase itself, which may be minutes earlier, so it is marked as user-initiated.
+    const { success, note } = await sendProfile({ ...profile, ...metaUpdate }, { userInitiated: true });
 
     if (success && note && isForSelf()) {
       const prof = JSON.parse(note.content)

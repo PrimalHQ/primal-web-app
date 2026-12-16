@@ -68,6 +68,7 @@ import {
   saveEventQueue,
   loadEventQueue,
   clearEventQueue,
+  clearAccountStorage,
   isOwnSignedEvent,
   readPrimalProxySettings,
 } from "../lib/localStore";
@@ -124,6 +125,8 @@ import {
 import { fetchPeople } from "../megaFeeds";
 import { appSigner, clearAppSigner, getAppSK, setAppSigner } from "../lib/PrimalNip46";
 import { isSignedBy } from "../lib/verify";
+import { isKeyUnlocked, lockKey } from "../lib/PrimalNostr";
+import { clearServerOverrides } from "../lib/serverOverrides";
 import { isPublicHttpsUrl, isRelayUrl } from "../lib/url";
 import { clearNWC } from "../pages/Settings/NostrWalletConnect";
 import { ConfirmDialogInfo } from "../components/ConfirmModal/ConfirmModal";
@@ -173,7 +176,8 @@ export type AccountStore = {
   mutelistSince: number,
   allowlist: string[],
   allowlistSince: number,
-  sec: string | undefined,
+  // True once the local key is available for signing (the key itself is never kept in the store).
+  hasSec: boolean,
   showPin: string,
   showForgot: boolean,
   showGettingStarted: boolean,
@@ -240,7 +244,7 @@ export const initAccountStore: AccountStore = {
   mutelistSince: 0,
   allowlist: [],
   allowlistSince: 0,
-  sec: undefined,
+  hasSec: false,
   showPin: '',
   showForgot: false,
   showGettingStarted: false,
@@ -610,7 +614,8 @@ export const initAccountStore: AccountStore = {
 
         if (!item.sig) {
           try {
-            const event = await signEvent(item);
+            // A retry of this session's own event: no new user action needed.
+            const event = await signEvent(item, { retry: true });
 
             if (event) {
               item = { ...event };
@@ -800,8 +805,14 @@ export const initAccountStore: AccountStore = {
   }
 
   export const logout = () => {
-    clearEventQueue(accountStore.publicKey);
-    updateAccountStore('sec', () => undefined);
+    const pubkey = accountStore.publicKey;
+
+    // Needs the public key, so it runs before it is cleared (it used to run after, and did nothing).
+    clearNWC();
+    clearEventQueue(pubkey);
+
+    updateAccountStore('hasSec', () => false);
+    lockKey();
     clearSec();
     setPublicKey(undefined);
     updateAccountStore('eventQueue', () => []);
@@ -812,14 +823,16 @@ export const initAccountStore: AccountStore = {
     localStorage.removeItem('appPubkey');
     clearAppSigner();
 
-    clearNWC();
+    // Keep only theme and feeds for this account, and drop device-wide settings that could point
+    // the next session somewhere else (server overrides) or expose internals (devMode).
+    clearAccountStorage(pubkey);
+    clearServerOverrides();
+    localStorage.removeItem('devMode');
 
     setLoginType('guest');
 
-    updateAccountStore('resetReactionStates', true);
-    setTimeout(() => {
-      updateAccountStore('resetReactionStates', false);
-    }, 10);
+    // Start over from a clean page: no account data (wallets, DMs, lists, …) stays in memory.
+    window.location.replace('/home');
   };
 
   export const setSec = (sec: string | undefined, force?: boolean) => {
@@ -831,7 +844,8 @@ export const initAccountStore: AccountStore = {
     const decoded = nip19.decode(sec);
 
     if (decoded.type === 'nsec' && decoded.data) {
-      updateAccountStore('sec', () => sec);
+      // Only a flag: signing reads the stored key (decrypting it with this session's unlock key).
+      updateAccountStore('hasSec', () => true);
 
       const pubkey = nostrGetPubkey(decoded.data);
 
@@ -1003,6 +1017,20 @@ export const initAccountStore: AccountStore = {
     relayWorker.addEventListener('message', handleOpened);
 
     relayWorker.postMessage({ type: 'OPEN_RELAYS', relays: [...relays]});
+  };
+
+  // Opens the PIN prompt and returns true when the local key is PIN-protected and not unlocked
+  // yet in this session; callers stop and let the user unlock first.
+  export const needsPinUnlock = () => {
+    const stored = readSecFromStorage();
+
+    if (!stored) return false;
+
+    const unlocked = accountStore.hasSec && (!stored.startsWith(pinEncodePrefix) || isKeyUnlocked());
+    if (unlocked) return false;
+
+    setShowPin(stored);
+    return true;
   };
 
   export const setShowPin = (sec: string) => {
@@ -1507,13 +1535,7 @@ export const initAccountStore: AccountStore = {
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     const muteKind = kind || 'user';
 
@@ -1623,13 +1645,7 @@ export const initAccountStore: AccountStore = {
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     const muteKind = kind || 'user';
 
@@ -1737,13 +1753,7 @@ export const initAccountStore: AccountStore = {
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     const subId = `before_stream_mute_${APP_ID}`;
 
@@ -1800,13 +1810,7 @@ export const initAccountStore: AccountStore = {
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     const subId = `before_stream_unmute_${APP_ID}`;
 

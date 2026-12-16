@@ -32,7 +32,7 @@ import { isIOS } from '../utils';
 import { isAndroid } from '@kobalte/utils';
 import ButtonPrimary from '../components/Buttons/ButtonPrimary';
 import noEditorPhone from '../assets/images/editor-phone-message.png';
-import { accountStore, hasPublicKey, quoteNote, setShowPin, showGetStarted, showNewNoteForm } from '../stores/accountStore';
+import { accountStore, hasPublicKey, quoteNote, setShowPin, showGetStarted, showNewNoteForm, needsPinUnlock } from '../stores/accountStore';
 
 
 export type EditorPreviewMode = 'editor' | 'browser' | 'phone' | 'feed';
@@ -321,13 +321,7 @@ const ReadsEditor: Component = () => {
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     // if (!account.proxyThroughPrimal && account.relays.length === 0) {
     //   toast?.sendWarning(

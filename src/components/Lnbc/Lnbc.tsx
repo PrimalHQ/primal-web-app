@@ -89,7 +89,9 @@ const Lnbc: Component< {
 
   const confirmPayment = () => app?.actions.openConfirmModal({
     title: intl.formatMessage(lnInvoice.confirm.title),
-    description: intl.formatMessage(lnInvoice.confirm.description, { amount: amount() }),
+    // Show what is being paid for too, not only the amount: this sends money out of the wallet.
+    description: intl.formatMessage(lnInvoice.confirm.description, { amount: amount() }) +
+      (description() ? ` — "${description()}"` : ''),
     confirmLabel: intl.formatMessage(lnInvoice.confirm.confirmLabel),
     abortLabel: intl.formatMessage(lnInvoice.confirm.abortLabel),
     onAbort: app.actions.closeConfirmModal,

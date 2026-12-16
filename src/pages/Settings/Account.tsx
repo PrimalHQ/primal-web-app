@@ -1,4 +1,4 @@
-import { Component, createSignal, Show } from 'solid-js';
+import { Component, createSignal, onCleanup, Show } from 'solid-js';
 import styles from './Settings.module.scss';
 
 import { useIntl } from '@cookbook/solid-intl';
@@ -9,6 +9,9 @@ import PageTitle from '../../components/PageTitle/PageTitle';
 import Avatar from '../../components/Avatar/Avatar';
 import { hexToNpub } from '../../lib/keys';
 import { accountStore } from '../../stores/accountStore';
+import { readSecFromStorage } from '../../lib/localStore';
+import { pinEncodePrefix } from '../../constants';
+import EnterPinModal from '../../components/EnterPinModal/EnterPinModal';
 
 const Account: Component = () => {
 
@@ -22,6 +25,34 @@ const Account: Component = () => {
 
     setTimeout(() => setIsCoppied(''), 2_000);
   };
+
+  // The private key isn't kept in memory. A key stored without a PIN is read from storage; a
+  // PIN-protected one asks for the PIN each time, and is kept only while this page is open.
+  const [revealedSec, setRevealedSec] = createSignal<string>();
+  const [pinRequest, setPinRequest] = createSignal<{ cipher: string, then: (nsec: string) => void }>();
+
+  onCleanup(() => setRevealedSec(undefined));
+
+  const withPrivateKey = (then: (nsec: string) => void) => {
+    const revealed = revealedSec();
+    if (revealed) return then(revealed);
+
+    const stored = readSecFromStorage();
+    if (!stored) return;
+
+    if (!stored.startsWith(pinEncodePrefix)) {
+      setRevealedSec(stored);
+      return then(stored);
+    }
+
+    setPinRequest({ cipher: stored, then });
+  };
+
+  const onCopyPrivateKey = () => withPrivateKey((nsec) => {
+    onCopy(nsec);
+    setIsCoppied('privkey');
+    setTimeout(() => setIsCoppied(''), 2_000);
+  });
 
   return (
     <div>
@@ -78,9 +109,9 @@ const Account: Component = () => {
           </div>
           <button
             class={styles.copy}
-            onClick={() => onCopy(accountStore.sec || '')}
+            onClick={onCopyPrivateKey}
           >
-            <Show when={isCoppied() === accountStore.sec}>
+            <Show when={isCoppied() === 'privkey'}>
               <div class={styles.checkIcon}></div>
             </Show>
             {intl.formatMessage(tActions.copyPrivkey)}
@@ -93,9 +124,11 @@ const Account: Component = () => {
           </div>
           <input
             class={styles.key}
-            value={accountStore.sec || ''}
+            value={revealedSec() || ''}
+            placeholder='••••••••••••••••••••••••••••••••'
             readOnly={true}
             type="password"
+            onFocus={() => withPrivateKey(() => {})}
           />
         </div>
 
@@ -103,6 +136,18 @@ const Account: Component = () => {
           {intl.formatMessage(t.account.privkeyDesc)}
         </div>
       </div>
+
+      <EnterPinModal
+        open={!!pinRequest()}
+        valueToDecrypt={pinRequest()?.cipher}
+        onSuccess={(nsec: string) => {
+          const request = pinRequest();
+          setPinRequest(undefined);
+          setRevealedSec(nsec);
+          request?.then(nsec);
+        }}
+        onAbort={() => setPinRequest(undefined)}
+      />
 
     </div>
   )

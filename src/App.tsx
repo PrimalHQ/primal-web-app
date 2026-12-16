@@ -1,3 +1,4 @@
+import { installUserActionTracking } from './lib/userAction';
 import { Component, createEffect, on, onCleanup, onMount } from 'solid-js';
 import { connect, disconnect } from './sockets';
 import Toaster from './components/Toaster/Toaster';
@@ -54,6 +55,8 @@ const removeSWTimestamp = () => {
 const App: Component = () => {
 
   onMount(() => {
+    // Lets signing tell real user actions from scripted ones (see lib/userAction.ts).
+    installUserActionTracking();
     connect();
     initRelayWorker();
     removeSWTimestamp();

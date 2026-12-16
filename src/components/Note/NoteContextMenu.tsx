@@ -17,7 +17,7 @@ import { readSecFromStorage } from '../../lib/localStore';
 import { useNavigate } from '@solidjs/router';
 import { Kind } from '../../constants';
 import { urlEncode } from '../../utils';
-import { accountStore, addToMuteList, hasPublicKey, removeFromMuteList, setShowPin, showGetStarted } from '../../stores/accountStore';
+import { accountStore, addToMuteList, hasPublicKey, removeFromMuteList, setShowPin, showGetStarted, needsPinUnlock } from '../../stores/accountStore';
 
 const NoteContextMenu: Component<{
   data: NoteContextMenuInfo,
@@ -93,13 +93,7 @@ const NoteContextMenu: Component<{
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     app?.actions.openReportContent(note()?.user);
     props.onClose();
@@ -206,13 +200,7 @@ const NoteContextMenu: Component<{
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     const { success } = await broadcastEvent(
       note().msg as NostrRelaySignedEvent,

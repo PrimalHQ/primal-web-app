@@ -1,5 +1,8 @@
 import { unwrap } from "solid-js/store";
 import { isSignedBy } from "./verify";
+import { hadRecentUserAction } from "./userAction";
+import { Kind } from "../constants";
+import { logWarning } from "./logger";
 import { abortAllPendingEvents, promptSignerAccountSwitch, accountStore, closeConfirmDialog, closeSignerUnreachableDialog, consumeAbortedEvent, dequeUnsignedEvent, enqueUnsignedEvent, logout, openConfirmDialog, openSignerUnreachableDialog, refreshQueue, updateAccountStore } from "../stores/accountStore";
 import {
   NostrExtension,
@@ -226,7 +229,74 @@ const checkSignedEvent = (requested: NostrRelayEvent, signed: NostrRelaySignedEv
   }
 };
 
-export const signEvent = async (e: NostrRelayEvent, opts?: { isRead?: boolean, onAbort?: () => void }) => {
+// Kinds that change the account (profile, follows, deletions, mutes, relays, media servers, lists,
+// bookmarks) or authorize a payment (zap request). They are signed only right after a real user
+// action, never from a script alone.
+const USER_ACTION_KINDS = [
+  Kind.Metadata,
+  Kind.Contacts,
+  Kind.EventDeletion,
+  Kind.MuteList,
+  Kind.RelayList,
+  Kind.Blossom,
+  Kind.Bookmarks,
+  Kind.StreamMuteList,
+  Kind.CategorizedPeople,
+  9734, // zap request
+];
+
+const isWithdrawal = (e: NostrRelayEvent) =>
+  e.kind === Kind.WALLET_OPERATION && typeof e.content === 'string' && e.content.trimStart().startsWith('["withdraw"');
+
+// Posts, reposts and reactions: a burst limit, so a script can't publish or react en masse.
+const RATE_LIMITED_KINDS = [Kind.Text, Kind.Repost, Kind.Reaction];
+const RATE_BUCKET_SIZE = 30;
+const RATE_REFILL_PER_SECOND = 1;
+let rateTokens = RATE_BUCKET_SIZE;
+let rateUpdatedAt = Date.now();
+
+const takeRateToken = () => {
+  const now = Date.now();
+  rateTokens = Math.min(RATE_BUCKET_SIZE, rateTokens + ((now - rateUpdatedAt) / 1000) * RATE_REFILL_PER_SECOND);
+  rateUpdatedAt = now;
+
+  if (rateTokens < 1) return false;
+
+  rateTokens -= 1;
+  return true;
+};
+
+export type SignEventOpts = {
+  isRead?: boolean,
+  onAbort?: () => void,
+  // A retry of an event this session already tried to sign (the event queue).
+  retry?: boolean,
+  // The caller signs as the direct result of an earlier user action that can't be detected here
+  // (e.g. the profile update after a completed Premium purchase).
+  userInitiated?: boolean,
+};
+
+// Throws (before the signer is asked, and without queueing) when the event may not be signed now.
+const checkSigningPolicy = (e: NostrRelayEvent, opts?: SignEventOpts) => {
+  if (opts?.retry || opts?.userInitiated) return;
+
+  if (USER_ACTION_KINDS.includes(e.kind) || isWithdrawal(e)) {
+    if (!hadRecentUserAction()) {
+      logWarning('Refusing to sign without a recent user action, kind: ', e.kind);
+      throw('no_user_action');
+    }
+    return;
+  }
+
+  if (RATE_LIMITED_KINDS.includes(e.kind) && !takeRateToken()) {
+    logWarning('Refusing to sign: too many events in a short time, kind: ', e.kind);
+    throw('rate_limited');
+  }
+};
+
+export const signEvent = async (e: NostrRelayEvent, opts?: SignEventOpts) => {
+  checkSigningPolicy(e, opts);
+
   let event = {...e};
   const tempId = event.id || `${uuidv4()}`;
 

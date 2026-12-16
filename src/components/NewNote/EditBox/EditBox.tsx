@@ -82,7 +82,7 @@ import UploaderBlossom from "../../Uploader/UploaderBlossom";
 import LiveEventPreview from "../../LiveVideo/LiveEventPreview";
 import { StreamingData, getStreamingEvent } from "../../../lib/streaming";
 import { fetchUserProfile } from "../../../handleFeeds";
-import { accountStore, hasPublicKey, quoteNote, saveEmoji, setShowPin } from "../../../stores/accountStore";
+import { accountStore, hasPublicKey, quoteNote, saveEmoji, setShowPin, needsPinUnlock } from "../../../stores/accountStore";
 import { DecodedNaddr } from "nostr-tools/lib/types/nip19";
 import NewPoll, { calculateEndTimestamp, emptyPoll, getPollInput, MIN_POLL_ANSWERS, PollState } from "../NewPoll";
 
@@ -1042,13 +1042,7 @@ const EditBox: Component<{
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     if (isCreatingPoll()){
       postPoll();

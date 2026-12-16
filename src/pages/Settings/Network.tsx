@@ -1,3 +1,4 @@
+import { isSocketServerUrl } from '../../lib/serverOverrides';
 import { Component, createEffect, createSignal, For, Match, onMount, Show, Switch } from 'solid-js';
 import { Relay, relayInit, utils } from "../../lib/nTools";
 import styles from './Settings.module.scss';
@@ -103,7 +104,8 @@ const Network: Component = () => {
 
     try {
       const url = new URL(cachingServiceInput.value);
-      if (!url.origin.startsWith('wss://') && !url.origin.startsWith('ws://')) {
+      // Same rule the app applies when it reads the setting: wss://, or ws:// to localhost.
+      if (!isSocketServerUrl(url.href)) {
         throw(new Error('must be a wss'))
       }
 

@@ -1,3 +1,4 @@
+import ServerOverrideBanner from '../ServerOverrideBanner/ServerOverrideBanner';
 import { Component, createEffect, createSignal, on, Show } from 'solid-js';
 
 import styles from './Layout.module.scss';
@@ -121,6 +122,7 @@ const Layout: Component<any> = (props) => {
           <ZapAnimation src={zapMD} />
         </div>
         <div id="modal" class={styles.modal}></div>
+        <ServerOverrideBanner />
         <Show
           when={isPhone()}
           fallback={

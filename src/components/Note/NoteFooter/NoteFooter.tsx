@@ -1,3 +1,4 @@
+import { isUserEvent } from '../../../lib/userAction';
 import { batch, Component, createEffect, Show } from 'solid-js';
 import { MenuItem, PrimalNote, ZapOption } from '../../../types/primal';
 import { getMyRepostOfEvent, sendDeleteEvent, sendRepost } from '../../../lib/notes';
@@ -33,8 +34,7 @@ import {
   setShowPin,
   showGetStarted,
   showMissingNWC,
-  showNewNoteForm,
-} from '../../../stores/accountStore';
+  showNewNoteForm, needsPinUnlock } from '../../../stores/accountStore';
 
 export const lottieDuration = () => zapMD.op * 1_000 / zapMD.fr;
 
@@ -176,13 +176,7 @@ const NoteFooter: Component<{
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     props.updateState && props.updateState('isRepostMenuVisible', () => false);
 
@@ -223,6 +217,9 @@ const NoteFooter: Component<{
     e.preventDefault();
     e.stopPropagation();
 
+    // Ignore script-dispatched events (e.g. element.click()): only real user input counts.
+    if (!isUserEvent(e)) return;
+
     if (props.state.liked) return;
 
     if (!hasPublicKey()) {
@@ -230,13 +227,7 @@ const NoteFooter: Component<{
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     const success = await addLike(props.note, () => {
       batch(() => {
@@ -257,6 +248,9 @@ const NoteFooter: Component<{
     e.preventDefault();
     e.stopPropagation();
 
+    // Ignore script-dispatched events (e.g. element.click()): only real user input counts.
+    if (!isUserEvent(e)) return;
+
     if (!hasPublicKey()) {
       showGetStarted();
       props.updateState && props.updateState('isZapping', () => false);
@@ -269,13 +263,7 @@ const NoteFooter: Component<{
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     if (!canUserReceiveZaps(props.note.user)) {
       toast?.sendWarning(
@@ -295,6 +283,9 @@ const NoteFooter: Component<{
     e.preventDefault();
     e.stopPropagation();
 
+    // Ignore script-dispatched events (e.g. element.click()): only real user input counts.
+    if (!isUserEvent(e)) return;
+
     clearTimeout(quickZapDelay);
 
     if (!hasPublicKey()) {
@@ -307,13 +298,7 @@ const NoteFooter: Component<{
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
 
     if (!canUserReceiveZaps(props.note.user)) {

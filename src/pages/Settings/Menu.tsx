@@ -20,7 +20,7 @@ const Menu: Component = () => {
       <PageCaption title={intl.formatMessage(t.title)} />
 
       <div class={styles.subpageLinks}>
-        <Show when={accountStore.sec != undefined}>
+        <Show when={accountStore.hasSec}>
           <A href="/settings/account">
             <div class={styles.caption}>
               {intl.formatMessage(t.account.title)}

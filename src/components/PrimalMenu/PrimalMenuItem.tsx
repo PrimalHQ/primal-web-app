@@ -1,3 +1,4 @@
+import { isUserEvent } from '../../lib/userAction';
 import { Component, createSignal, onMount, Show } from "solid-js";
 import { hookForDev } from "../../lib/devTools";
 import { MenuItem } from "../../types/primal";
@@ -38,6 +39,8 @@ const PrimalMenuItem: Component<{
         onClick={(e: MouseEvent) => {
           e.preventDefault();
           e.stopPropagation();
+          // Menu actions (repost, delete, mute, …) run only on a real click, never a scripted one.
+          if (!isUserEvent(e)) return;
           props.item.action();
         }}
         class={`${styles.contextOption} ${warningClass()}  ${reverseClass()}`}

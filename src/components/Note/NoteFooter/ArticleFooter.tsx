@@ -1,3 +1,4 @@
+import { isUserEvent } from '../../../lib/userAction';
 import { QUICK_ZAP_CAP_DEFAULT } from '../../../constants';
 import { batch, Component, createEffect, Show } from 'solid-js';
 import { MenuItem, PrimalArticle, ZapOption } from '../../../types/primal';
@@ -32,8 +33,7 @@ import {
   setShowPin,
   showGetStarted,
   showMissingNWC,
-  showNewNoteForm,
-} from '../../../stores/accountStore';
+  showNewNoteForm, needsPinUnlock } from '../../../stores/accountStore';
 
 export const lottieDuration = () => zapMD.op * 1_000 / zapMD.fr;
 
@@ -115,13 +115,7 @@ const ArticleFooter: Component<{
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     props.updateState('isRepostMenuVisible', () => false);
 
@@ -161,6 +155,9 @@ const ArticleFooter: Component<{
     e.preventDefault();
     e.stopPropagation();
 
+    // Ignore script-dispatched events (e.g. element.click()): only real user input counts.
+    if (!isUserEvent(e)) return;
+
     if (props.state.liked) return;
 
     if (!hasPublicKey()) {
@@ -168,13 +165,7 @@ const ArticleFooter: Component<{
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     const success = await addLike(props.note, () => {
       batch(() => {
@@ -195,6 +186,9 @@ const ArticleFooter: Component<{
     e.preventDefault();
     e.stopPropagation();
 
+    // Ignore script-dispatched events (e.g. element.click()): only real user input counts.
+    if (!isUserEvent(e)) return;
+
     if (!hasPublicKey()) {
       showGetStarted();
       props.updateState('isZapping', () => false);
@@ -206,13 +200,7 @@ const ArticleFooter: Component<{
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     if (!canUserReceiveZaps(props.note.user)) {
       toast?.sendWarning(
@@ -232,6 +220,9 @@ const ArticleFooter: Component<{
     e.preventDefault();
     e.stopPropagation();
 
+    // Ignore script-dispatched events (e.g. element.click()): only real user input counts.
+    if (!isUserEvent(e)) return;
+
     clearTimeout(quickZapDelay);
 
     if (!hasPublicKey()) {
@@ -244,13 +235,7 @@ const ArticleFooter: Component<{
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     if (app?.customZap === undefined) {
       doQuickZap();

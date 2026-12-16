@@ -1001,6 +1001,36 @@ export const saveEventQueue = (pubkey: string, eventQueue: NostrRelaySignedEvent
   setStorage(pubkey, store);
 };
 
+// What survives sign-out on this device: appearance and feed choices only. Everything else in the
+// account's store (wallet connections, drafts, DM data, follows, mutes, queue, …) is removed.
+const KEPT_ON_SIGN_OUT: (keyof LocalStore)[] = [
+  'theme',
+  'useSystemDarkMode',
+  'feeds',
+  'homeFeeds',
+  'readsFeeds',
+  'selectedFeed',
+  'selectedHomeFeed',
+  'selectedReadsFeed',
+];
+
+export const clearAccountStorage = (pubkey: string | undefined) => {
+  if (!pubkey) return;
+
+  const store = getStorage(pubkey);
+  const kept: LocalStore = { ...emptyStorage };
+
+  for (const key of KEPT_ON_SIGN_OUT) {
+    if (store[key] !== undefined) {
+      // @ts-ignore same key on both
+      kept[key] = store[key];
+    }
+  }
+
+  setStorage(pubkey, kept);
+  localStorage.removeItem(`likes_${pubkey}`);
+};
+
 export const clearEventQueue = (pubkey: string | undefined) => {
   if (!pubkey) return;
 

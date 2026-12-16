@@ -1,12 +1,14 @@
 import { Kind } from "../constants";
 import { MediaVariant, PrimalNote } from "../types/primal";
 import { signEvent } from "./nostrAPI";
+import { readServerOverride } from "./serverOverrides";
 
 export const getMediaUrl = (url: string | undefined, size = 'o', animated = 1) => {
   if (!url) {
     return;
   }
-  const mediaServer = localStorage.getItem('mediaServer');
+  // Only a well-formed https override is used; the app shows a banner while one is in use.
+  const mediaServer = readServerOverride('mediaServer');
 
   if (!mediaServer) {
     return url;

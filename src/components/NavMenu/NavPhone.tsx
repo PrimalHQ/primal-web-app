@@ -83,7 +83,7 @@ const NavPhone: Component< { id?: string } > = (props) => {
           label: intl.formatMessage(t.settings),
           icon: 'settingsIcon',
           hiddenOnSmallScreens: true,
-          bubble: () => accountStore.sec ? 1 : 0,
+          bubble: () => accountStore.hasSec ? 1 : 0,
         },
       ]
     },

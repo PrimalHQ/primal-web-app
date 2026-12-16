@@ -16,7 +16,7 @@ import { useToastContext } from '../Toaster/Toaster';
 import styles from './CustomZap.module.scss';
 import { readSecFromStorage } from '../../lib/localStore';
 import { StreamingData } from '../../lib/streaming';
-import { accountStore, hasPublicKey, setShowPin, showGetStarted, showMissingNWC } from '../../stores/accountStore';
+import { accountStore, hasPublicKey, setShowPin, showGetStarted, showMissingNWC, needsPinUnlock } from '../../stores/accountStore';
 
 const CustomZap: Component<{
   id?: string,
@@ -106,13 +106,7 @@ const CustomZap: Component<{
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
 
     props.onConfirm(selectedValue());

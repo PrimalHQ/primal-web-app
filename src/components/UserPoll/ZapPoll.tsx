@@ -15,7 +15,7 @@ import NoteTopZapsCompact from "../Note/NoteTopZapsCompact";
 import { createStore } from "solid-js/store";
 import { NoteReactionsState } from "../Note/Note";
 import NoteFooter from "../Note/NoteFooter/NoteFooter";
-import { accountStore, hasPublicKey, setShowPin, showGetStarted, showMissingNWC } from "../../stores/accountStore";
+import { accountStore, hasPublicKey, setShowPin, showGetStarted, showMissingNWC, needsPinUnlock } from "../../stores/accountStore";
 import { useThreadContext } from "../../contexts/ThreadContext";
 import { useSettingsContext } from "../../contexts/SettingsContext";
 import NoteContextTrigger from "../Note/NoteContextTrigger";
@@ -98,13 +98,7 @@ const ZapPoll: Component<UserPollProps> = (props) => {
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     app?.actions.openVoteZapModal({
       poll: props.poll,

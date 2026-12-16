@@ -42,7 +42,7 @@ import CheckBox from '../components/Checkbox/CheckBox';
 import TopZapModal from '../components/TopZapsModal/TopZapModal';
 import Paginator from '../components/Paginator/Paginator';
 import { hashtagCharsRegex, Kind } from '../constants';
-import { accountStore, addToStreamMuteList, hasPublicKey, removeFromStreamMuteList, setShowPin, showGetStarted, showMissingNWC } from '../stores/accountStore';
+import { accountStore, addToStreamMuteList, hasPublicKey, removeFromStreamMuteList, setShowPin, showGetStarted, showMissingNWC, needsPinUnlock } from '../stores/accountStore';
 import { useMediaContext } from '../contexts/MediaContext';
 
 const CHAT_PAGE_SIZE = 25;
@@ -858,13 +858,7 @@ const StreamPage: Component = () => {
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
     if (!canUserReceiveZaps(host() || profile?.userProfile)) {
       toast?.sendWarning(
         intl.formatMessage(t.zapUnavailable),

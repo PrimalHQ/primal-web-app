@@ -12,7 +12,7 @@ import { bookmarks as tBookmarks } from '../../translations';
 
 import styles from './BookmarkNote.module.scss';
 import { readSecFromStorage, saveBookmarks } from '../../lib/localStore';
-import { accountStore, hasPublicKey, setShowPin, showGetStarted, updateBookmarks, verifyOwnEvent } from '../../stores/accountStore';
+import { accountStore, hasPublicKey, setShowPin, showGetStarted, updateBookmarks, verifyOwnEvent, needsPinUnlock } from '../../stores/accountStore';
 
 const BookmarkNote: Component<{ note: PrimalNote, large?: boolean, right?: boolean }> = (props) => {
   const app = useAppContext();
@@ -47,13 +47,7 @@ const BookmarkNote: Component<{ note: PrimalNote, large?: boolean, right?: boole
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     if (!bookmarkTags.find(b => b[0] === 'e' && b[1] === props.note.id)) {
       const bookmarksToAdd = [...bookmarkTags, ['e', props.note.id]];

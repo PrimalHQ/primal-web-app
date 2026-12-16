@@ -18,7 +18,7 @@ import { useAppContext } from '../../contexts/AppContext';
 import { appSigner, generateAppKeys, generateClientConnectionUrl, getAppSK, storeBunker } from '../../lib/PrimalNip46';
 import { logWarning } from '../../lib/logger';
 import { useSettingsContext } from '../../contexts/SettingsContext';
-import { encryptWithPin, setCurrentPin } from '../../lib/PrimalNostr';
+import { encryptWithPin, MIN_NEW_PIN_LENGTH } from '../../lib/PrimalNostr';
 
 
 export const BUNKER_RESPONSE_TIMEOUT = 8_000;
@@ -69,21 +69,25 @@ const LoginModal: Component<{
       return;
     }
 
-    if (pin.length < 4) {
+    if (pin.length < MIN_NEW_PIN_LENGTH) {
       setPinInvalid(true);
       pinInput?.focus();
       return;
     }
 
     setPinInvalid(false);
-    setSec(sec);
 
-    // Encrypt private key
+    // Encrypt the private key (salted, slow key derivation). This also unlocks it for the session;
+    // the PIN itself is not kept.
     const enc = await encryptWithPin(pin, sec);
 
-    // Save PIN for the session
-    setCurrentPin(pin);
+    // Never store an empty value: that would silently delete the key.
+    if (!enc) {
+      toaster?.sendWarning('Could not encrypt your key. Please try again.');
+      return;
+    }
 
+    setSec(sec);
     storeSec(enc);
     loginUsingLocalNsec(sec);
     onAbort();
@@ -472,7 +476,7 @@ const LoginModal: Component<{
                             type="password"
                             onInput={(e) => {
                               const pin = e.target.value;
-                              setPinInvalid(pin.length > 0 && pin.length < 4);
+                              setPinInvalid(pin.length > 0 && pin.length < MIN_NEW_PIN_LENGTH);
                               setPasswordKey(pin);
                             }}
                             // validationState={enteredKey().length === 0 || isValidNsec() ? 'valid' : 'invalid'}
@@ -481,7 +485,7 @@ const LoginModal: Component<{
                           />
                           <Show when={isPinInvalid()}>
                             <div class={styles.inputError}>
-                              Password too short
+                              Password must be at least {MIN_NEW_PIN_LENGTH} characters
                             </div>
                           </Show>
                         </div>

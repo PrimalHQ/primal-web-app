@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import { readServerOverride } from './lib/serverOverrides';
 import { logError, logInfo } from "./lib/logger";
 import { NostrEvent, NostrEOSE, NostrEventType, NostrEventContent, PrimalWindow, NostrNotice, NostrEvents } from "./types/primal";
 import pako from 'pako';
@@ -83,8 +84,10 @@ export let cacheServer = '';
 
 export const connect = () => {
   if (isNotConnected()) {
+    // A custom caching service is used only if it is well-formed (see lib/serverOverrides.ts);
+    // the app shows a banner while one is in use.
     cacheServer =
-      localStorage.getItem('cacheServer') ||
+      readServerOverride('cacheServer') ||
       import.meta.env.PRIMAL_CACHE_URL;
 
     let s = new WebSocket(cacheServer);
@@ -118,8 +121,11 @@ export const sendMessage = (message: string, force = false) => {
     socket()?.send(message);
     socket()?.dispatchEvent(e);
 
-    const hook = (window as PrimalWindow).onPrimalCacheServerMessageSent;
-    hook && hook(cacheServer, message);
+    // Developer hook: only in devMode, like the other socket hooks.
+    if (localStorage.getItem('devMode') === 'true') {
+      const hook = (window as PrimalWindow).onPrimalCacheServerMessageSent;
+      hook && hook(cacheServer, message);
+    }
   }
   else {
     setTimeout(() => {

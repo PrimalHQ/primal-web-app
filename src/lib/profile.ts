@@ -291,7 +291,7 @@ export const isAccountVerified: (domain: string | undefined) => Promise<nip19.Pr
 };
 
 
-export const sendProfile = async (metaData: any) => {
+export const sendProfile = async (metaData: any, opts?: SendEventOpts) => {
   const event = {
     content: JSON.stringify(metaData),
     kind: Kind.Metadata,
@@ -299,7 +299,7 @@ export const sendProfile = async (metaData: any) => {
     created_at: Math.floor((new Date()).getTime() / 1000),
   };
 
-  return await sendEvent(event);
+  return await sendEvent(event, undefined, opts);
 };
 
 

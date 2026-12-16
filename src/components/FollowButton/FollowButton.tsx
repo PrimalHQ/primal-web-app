@@ -1,3 +1,4 @@
+import { isUserEvent } from '../../lib/userAction';
 import { useIntl } from '@cookbook/solid-intl';
 import { Component, Show } from 'solid-js';
 import { hookForDev } from '../../lib/devTools';
@@ -29,6 +30,9 @@ const FollowButton: Component<{
 
   const onFollow = (e: MouseEvent) => {
     e.preventDefault();
+
+    // Ignore script-dispatched clicks: only a real click follows or unfollows.
+    if (!isUserEvent(e)) return;
     if (accountStore.followInProgress !== '') return;
 
     if (!hasPublicKey() || !props.person) {

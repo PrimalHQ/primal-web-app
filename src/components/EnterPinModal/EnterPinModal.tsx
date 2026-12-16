@@ -10,7 +10,7 @@ import styles from './EnterPinModal.module.scss';
 import { hookForDev } from '../../lib/devTools';
 import ButtonPrimary from '../Buttons/ButtonPrimary';
 import TextInput from '../TextInput/TextInput';
-import { decryptWithPin, setCurrentPin } from '../../lib/PrimalNostr';
+import { unlockWithPin } from '../../lib/PrimalNostr';
 import { logError } from '../../lib/logger';
 import ButtonSecondary from '../Buttons/ButtonSecondary';
 import AdvancedSearchDialog from '../AdvancedSearch/AdvancedSearchDialog';
@@ -31,17 +31,16 @@ const EnterPinModal: Component<{
 
   const [pin, setPin] = createSignal('');
 
-  const decWithPin = async () => {
-    const val = props.valueToDecrypt || '';
-    const dec = await decryptWithPin(pin(), val);
-    return dec;
-  };
-
   const onConfirm = async() => {
-    if (!isValidPin) return;
+    if (!isValidPin()) return;
 
-    // Decrypt private key
-    const enc = await decWithPin();
+    // Unlocks the key for this session (only the derived key is kept, not the PIN). A key stored
+    // in the old format is upgraded to the current one on the way.
+    const enc = await unlockWithPin(pin(), props.valueToDecrypt || '');
+
+    // Don't keep the PIN around in the input either.
+    setPin('');
+    if (pinInput) pinInput.value = '';
 
     try {
       const decoded = nip19.decode(enc);
@@ -49,9 +48,6 @@ const EnterPinModal: Component<{
       if (decoded.type !== 'nsec' || !decoded.data) {
         throw('invalid-nsec-decoded');
       }
-
-      // Save PIN for the session
-      setCurrentPin(pin());
 
       // Execute callback
       props.onSuccess && props.onSuccess(enc);

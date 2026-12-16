@@ -1,3 +1,4 @@
+import { isUserEvent } from '../../lib/userAction';
 import { QUICK_ZAP_CAP_DEFAULT } from '../../constants';
 import { useIntl } from '@cookbook/solid-intl';
 import { Component, createEffect, For, Show } from 'solid-js';
@@ -72,6 +73,9 @@ const FeedMarketItem: Component<{
   const doLike = async (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+
+    // Ignore script-dispatched events (e.g. element.click()): only real user input counts.
+    if (!isUserEvent(e)) return;
 
     if (state.liked) return;
 
@@ -191,6 +195,9 @@ const FeedMarketItem: Component<{
     e.preventDefault();
     e.stopPropagation();
 
+    // Ignore script-dispatched events (e.g. element.click()): only real user input counts.
+    if (!isUserEvent(e)) return;
+
     if (!hasPublicKey()) {
       showGetStarted();
       setState('isZapping', () => false);
@@ -227,6 +234,9 @@ const FeedMarketItem: Component<{
   const commitZap = (e: MouseEvent | TouchEvent) => {
     e.preventDefault();
     e.stopPropagation();
+
+    // Ignore script-dispatched events (e.g. element.click()): only real user input counts.
+    if (!isUserEvent(e)) return;
 
     clearTimeout(quickZapDelay);
 

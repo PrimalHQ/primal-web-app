@@ -22,8 +22,7 @@ import {
   removeFromMuteList,
   setShowPin,
   showGetStarted,
-  showNewNoteForm,
-} from '../../stores/accountStore';
+  showNewNoteForm, needsPinUnlock } from '../../stores/accountStore';
 
 const LiveStreamContextMenu: Component<{
   data: LiveStreamContextMenuInfo,
@@ -94,13 +93,7 @@ const LiveStreamContextMenu: Component<{
       return;
     }
 
-    if (!accountStore.sec || accountStore.sec.length === 0) {
-      const sec = readSecFromStorage();
-      if (sec) {
-        setShowPin(sec);
-        return;
-      }
-    }
+    if (needsPinUnlock()) return;
 
     app?.actions.openReportContent(props.data?.streamAuthor);
     props.onClose();

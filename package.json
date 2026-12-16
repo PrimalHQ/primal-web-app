@@ -1,6 +1,6 @@
 {
   "name": "primal-web-app",
-  "version": "3.0.136",
+  "version": "3.0.137",
   "description": "",
   "scripts": {
     "start": "vite",

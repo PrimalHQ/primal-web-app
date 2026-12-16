@@ -841,7 +841,11 @@ export const sendSignedEvent = (event: NostrRelaySignedEvent, callbacks?: { succ
 
 // onAbort reverts any optimistic UI effect the caller applied; it runs if the
 // user aborts the signer-unreachable flow before this event is signed.
-export type SendEventOpts = { onAbort?: () => void };
+export type SendEventOpts = {
+  onAbort?: () => void,
+  // See SignEventOpts.userInitiated in lib/nostrAPI.ts.
+  userInitiated?: boolean,
+};
 
 export const sendEvent = async (event: NostrEvent, callbacks?: { success?: (event?: NostrRelaySignedEvent) => void, fail?: (event?: NostrRelaySignedEvent) => void}, opts?: SendEventOpts) => {
   const relays = accountStore.activeRelays;
