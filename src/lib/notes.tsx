@@ -14,7 +14,8 @@ import { accountStore, dequeEvent, enqueEvent, updateAccountStore } from "../sto
 import { DecodedNaddr } from "nostr-tools/lib/types/nip19";
 import { emptyMegaFeedPage, emptyMegaFeedResults, FeedPaging, MegaFeedResults, pageResolve, updateFeedPage } from "../megaFeeds";
 import { parseBolt11 } from "../utils";
-import { isOnHost, isPublicRelayUrl, normalizeRelayUrl } from "./url";
+import { escapeHtml, isOnHost, isPublicRelayUrl, normalizeRelayUrl } from "./url";
+import { EMBED_SANDBOX, EmbedProvider, embedUrl, isAppleMusicSong } from "./embeds";
 
 // At most this many relay hints from `e` tags are published to, per event.
 const MAX_HINT_RELAYS = 3;
@@ -164,96 +165,40 @@ export const urlify = (
         return `<audio class="mtop-12" controls src="${url}"></audio>`;
       }
 
-      if (isYouTube(url)) {
-        const youtubeId = url.length <= MAX_EMBED_TOKEN_LENGTH && youtubeRegex.test(url) && RegExp.$1;
+      // Embedded players (editor preview): the frame URL is rebuilt from known parts only
+      // (lib/embeds.ts) and escaped; a link that doesn't match stays a plain link.
+      const embed = (provider: EmbedProvider) => embedUrl(provider, url);
+      const frame = (src: string, attrs: string) =>
+        `<iframe src="${escapeHtml(src)}" sandbox="${EMBED_SANDBOX}" ${attrs}></iframe>`;
 
-        return `<iframe
-          class="w-max"
-          src="https://www.youtube.com/embed/${youtubeId}"
-          title="YouTube video player"
-          key="${youtubeId}"
-          frameBorder="0"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowFullScreen
-        ></iframe>`;
+      if (isYouTube(url) && embed('youtube')) {
+        return frame(embed('youtube')!, 'class="w-max" title="YouTube video player" frameBorder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen');
       }
 
-      if (isSpotify(url)) {
-        const convertedUrl = url.replace(/\/(track|album|playlist|episode)\/([a-zA-Z0-9]+)/, "/embed/$1/$2");
-
-        return `<iframe style="borderRadius: 12" src="${convertedUrl}" width="100%" height="352" frameBorder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>`;
+      if (isSpotify(url) && embed('spotify')) {
+        return frame(embed('spotify')!, 'style="border-radius: 12px" width="100%" height="352" frameBorder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"');
       }
 
-      if (isTwitch(url)) {
-        const channel = url.split("/").slice(-1);
-
-        const args = `?channel=${channel}&parent=${window.location.hostname}&muted=true`;
-        return `<iframe src="https://player.twitch.tv/${args}" className="w-max" allowFullScreen></iframe>`;
+      if (isTwitch(url) && embed('twitch')) {
+        return frame(embed('twitch')!, 'class="w-max" allowFullScreen');
       }
 
-      if (isMixCloud(url)) {
-        const feedPath = (mixCloudRegex.test(url) && RegExp.$1) + "%2F" + (mixCloudRegex.test(url) && RegExp.$2);
-
-        // const lightTheme = useLogin().preferences.theme === "light";
-        // const lightParams = lightTheme ? "light=1" : "light=0";
-        return `
-            <br />
-            <iframe
-              title="SoundCloud player"
-              width="100%"
-              height="120"
-              frameBorder="0"
-              src="https://www.mixcloud.com/widget/iframe/?hide_cover=1&feed=%2F${feedPath}%2F"
-            ></iframe>`;
+      if (isMixCloud(url) && embed('mixcloud')) {
+        return `<br />${frame(embed('mixcloud')!, 'title="MixCloud player" width="100%" height="120" frameBorder="0"')}`;
       }
 
-      if (isSoundCloud(url)) {
-        return `<iframe
-            width="100%"
-            height="166"
-            scrolling="no"
-            allow="autoplay"
-            src="https://w.soundcloud.com/player/?url=${url}"></iframe>`;
+      if (isSoundCloud(url) && embed('soundcloud')) {
+        return frame(embed('soundcloud')!, 'width="100%" height="166" scrolling="no" allow="autoplay"');
       }
 
-      if (isAppleMusic(url)) {
-        const convertedUrl = url.replace("music.apple.com", "embed.music.apple.com");
-        const isSongLink = /\?i=\d+$/.test(convertedUrl);
+      if (isAppleMusic(url) && embed('applemusic')) {
+        const src = embed('applemusic')!;
 
-        return `
-          <iframe
-            allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write"
-            frameBorder="0"
-            height="${isSongLink ? 175 : 450}"
-            style="width: 100%; maxWidth: 660; overflow: hidden; background: transparent;"
-            sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation"
-            src="${convertedUrl}"></iframe>
-        `;
+        return `<iframe src="${escapeHtml(src)}" allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write" frameBorder="0" height="${isAppleMusicSong(src) ? 175 : 450}" style="width: 100%; max-width: 660px; overflow: hidden; background: transparent;" sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation"></iframe>`;
       }
 
-      // if (isNostrNests(url)) {
-      //   return `
-      //     <iframe
-      //       src="${url}"
-      //       allow="microphone"
-      //       width="480"
-      //       height="680"
-      //       style="maxHeight: 680"
-      //       sandbox="allow-same-origin allow-scripts"
-      //     ></iframe>`;
-      // }
-
-      if (isWavelake(url)) {
-        const convertedUrl = url.replace(/(?:player\.|www\.)?wavlake\.com/, "embed.wavlake.com");
-
-        return `
-          <iframe
-            style="borderRadius: 12"
-            src="${convertedUrl}"
-            width="100%"
-            height="380"
-            frameBorder="0"
-            loading="lazy"></iframe>`;
+      if (isWavelake(url) && embed('wavlake')) {
+        return frame(embed('wavlake')!, 'style="border-radius: 12px" width="100%" height="380" frameBorder="0" loading="lazy"');
       }
 
       if (isZapStream(url)) {

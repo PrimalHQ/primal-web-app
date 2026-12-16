@@ -239,17 +239,23 @@ const PrimalMarkdown: Component<{
 
   const [html, setHTML] = createSignal<string>();
 
-  const regexIndexOf = (text: string, regex: RegExp, startpos: number) => {
-    var indexOf = text.substring(startpos || 0).search(regex);
-    return (indexOf >= 0) ? (indexOf + (startpos || 0)) : indexOf;
-  }
-
+  // Splits `content` into runs of plain markdown and matches of `regex`, in one left-to-right pass
+  // (a global regex with lastIndex). The previous version copied the rest of the text for every
+  // match, which made a long crafted article freeze the tab.
   const tokenizeByRegex = (content: string, regex: RegExp, type: ArticleTokenType, indexOffset = 0) => {
     let index = 0;
     let tokens: ArticleToken[] = [];
 
+    const re = new RegExp(regex.source, regex.flags.includes('g') ? regex.flags : `${regex.flags}g`);
+
+    const nextMatch = (from: number) => {
+      re.lastIndex = from;
+      return re.exec(content);
+    };
+
     while (index >= 0) {
-      const contentIndex = regexIndexOf(content, regex, index);
+      const found = index < content.length ? nextMatch(index) : null;
+      const contentIndex = found ? found.index : -1;
       let length = 1;
 
       if (contentIndex < 0) {
@@ -283,9 +289,9 @@ const PrimalMarkdown: Component<{
         });
       }
 
-      const value = content.slice(contentIndex).match(regex);
+      const value = found;
 
-      if (value && value.length > 0) {
+      if (value && value[0].length > 0) {
         length = value[0].length;
 
         tokens.push({
@@ -296,7 +302,8 @@ const PrimalMarkdown: Component<{
         })
       }
 
-      index = contentIndex + length;
+      // An empty match must still move forward.
+      index = contentIndex + Math.max(length, 1);
     }
 
     return tokens;
@@ -350,7 +357,8 @@ const PrimalMarkdown: Component<{
     if (token.type === 'md') {
       const orig = convertHtmlEntityToAngleBrackets(token.value);
 
-      const linkRegex = /\[([^\]]+)\]\(nostr:((npub|nprofile)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+)\)/g;
+      // Bounded: an unbounded `[^\]]+` rescans the text after every `[` in a long article.
+      const linkRegex = /\[([^\]]{1,512})\]\(nostr:((npub|nprofile)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+)\)/g;
 
       let prepped = orig.replace(linkRegex, '[@$1]($2)')
 

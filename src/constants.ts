@@ -395,7 +395,9 @@ export const eventRegexG = /(?:\s|^)(nostr:)?((note|nevent|naddr)1[qpzry9x8gf2tv
 export const eventRegexNostrless = /((note|nevent|naddr)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+)\b/;
 export const mentionRegexNostrless = /((note|nevent|naddr|nprofile|npub)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+)\b/;
 
-export const mdImageRegex = /(https?:\/\/.*\.(?:png|jpg|jpeg|webp|gif|format=png))|\!\[(.*?)\]\((https?:\/\/.*)\)/i;
+// Bounded and non-spanning: `.*` backtracked across whole lines (a crafted article could freeze the
+// tab) and could join two image URLs on one line into a single token.
+export const mdImageRegex = /(https?:\/\/[^\s)\]]{1,2048}?\.(?:png|jpg|jpeg|webp|gif|format=png))|\!\[([^\]]{0,1024})\]\((https?:\/\/[^\s)]{1,2048})(?:\s+"[^"]{0,512}")?\)/i;
 
 export const specialCharsRegex = /[^A-Za-z0-9]/;
 export const hashtagCharsRegex = /[^A-Za-z0-9\-\_]/;

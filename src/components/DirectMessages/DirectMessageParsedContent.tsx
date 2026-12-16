@@ -1,3 +1,4 @@
+import EmbedFrame from '../EmbedFrame/EmbedFrame';
 import { Component, For, JSXElement, onMount } from 'solid-js';
 import { hookForDev } from '../../lib/devTools';
 
@@ -505,18 +506,8 @@ const DirectMessageParsedContent: Component<{
 
     return <For each={item.tokens}>
       {(token) => {
-        const youtubeId = isYouTube(token) && RegExp.$1;
-
-        return <iframe
-          class={`w-max embeddedContent ${lastClass}`}
-          src={`https://www.youtube.com/embed/${youtubeId}`}
-          title="YouTube video player"
-          // @ts-ignore no property
-          key={youtubeId}
-          frameBorder="0"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowFullScreen
-        ></iframe>;
+        // Frame URL rebuilt from known parts only; anything else renders as a plain link.
+        return <EmbedFrame provider="youtube" url={token} class={`embeddedContent ${lastClass}`} />;
       }}
     </For>
   };
@@ -528,20 +519,8 @@ const DirectMessageParsedContent: Component<{
 
     return <For each={item.tokens}>
       {(token) => {
-
-        const convertedUrl = token.replace(/\/(track|album|playlist|episode)\/([a-zA-Z0-9]+)/, "/embed/$1/$2");
-
-        return <iframe
-          class={`embeddedContent ${lastClass}`}
-          style="borderRadius: 12"
-          src={safeUrl(convertedUrl)}
-          width="100%"
-          height="352"
-          // @ts-ignore no property
-          frameBorder="0"
-          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-          loading="lazy"
-        ></iframe>;
+        // Frame URL rebuilt from known parts only; anything else renders as a plain link.
+        return <EmbedFrame provider="spotify" url={token} class={`embeddedContent ${lastClass}`} />;
       }}
     </For>
   };
@@ -553,18 +532,8 @@ const DirectMessageParsedContent: Component<{
 
     return <For each={item.tokens}>
       {(token) => {
-
-        const channel = token.split("/").slice(-1);
-
-        const args = `?channel=${channel}&parent=${window.location.hostname}&muted=true`;
-
-        return <iframe
-          class={`embeddedContent ${lastClass}`}
-          src={`https://player.twitch.tv/${args}`}
-          // @ts-ignore no property
-          className="w-max"
-          allowFullScreen
-        ></iframe>;
+        // Frame URL rebuilt from known parts only; anything else renders as a plain link.
+        return <EmbedFrame provider="twitch" url={token} class={`embeddedContent ${lastClass}`} />;
       }}
     </For>
   };
@@ -576,19 +545,8 @@ const DirectMessageParsedContent: Component<{
 
     return <For each={item.tokens}>
       {(token) => {
-
-        const feedPath = (isMixCloud(token) && RegExp.$1) + "%2F" + (isMixCloud(token) && RegExp.$2);
-
-        return <div class={`embeddedContent ${lastClass}`}>
-          <iframe
-            title="SoundCloud player"
-            width="100%"
-            height="120"
-            // @ts-ignore no property
-            frameBorder="0"
-            src={`https://www.mixcloud.com/widget/iframe/?hide_cover=1&feed=%2F${feedPath}%2F`}
-          ></iframe>
-        </div>;
+        // Frame URL rebuilt from known parts only; anything else renders as a plain link.
+        return <EmbedFrame provider="mixcloud" url={token} class={`embeddedContent ${lastClass}`} />;
       }}
     </For>
   };
@@ -600,16 +558,8 @@ const DirectMessageParsedContent: Component<{
 
     return <For each={item.tokens}>
       {(token) => {
-
-        return <iframe
-          class={`embeddedContent ${lastClass}`}
-          width="100%"
-          height="166"
-          // @ts-ignore no property
-          scrolling="no"
-          allow="autoplay"
-          src={`https://w.soundcloud.com/player/?url=${encodeURIComponent(token)}`}
-        ></iframe>;
+        // Frame URL rebuilt from known parts only; anything else renders as a plain link.
+        return <EmbedFrame provider="soundcloud" url={token} class={`embeddedContent ${lastClass}`} />;
       }}
     </For>
   };
@@ -621,20 +571,8 @@ const DirectMessageParsedContent: Component<{
 
     return <For each={item.tokens}>
       {(token) => {
-
-        const convertedUrl = token.replace("music.apple.com", "embed.music.apple.com");
-        const isSongLink = /\?i=\d+$/.test(convertedUrl);
-
-        return <iframe
-          class={`embeddedContent ${lastClass}`}
-          allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write"
-          // @ts-ignore no property
-          frameBorder="0"
-          height={`${isSongLink ? 175 : 450}`}
-          style="width: 100%; maxWidth: 660; overflow: hidden; background: transparent;"
-          sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation"
-          src={safeUrl(convertedUrl)}
-        ></iframe>;
+        // Frame URL rebuilt from known parts only; anything else renders as a plain link.
+        return <EmbedFrame provider="applemusic" url={token} class={`embeddedContent ${lastClass}`} />;
       }}
     </For>
   };
@@ -646,19 +584,8 @@ const DirectMessageParsedContent: Component<{
 
     return <For each={item.tokens}>
       {(token) => {
-
-        const convertedUrl = token.replace(/(?:player\.|www\.)?wavlake\.com/, "embed.wavlake.com");
-
-        return <iframe
-          class={`embeddedContent ${lastClass}`}
-          style="borderRadius: 12"
-          src={safeUrl(convertedUrl)}
-          width="100%"
-          height="380"
-          // @ts-ignore no property
-          frameBorder="0"
-          loading="lazy"
-        ></iframe>;
+        // Frame URL rebuilt from known parts only; anything else renders as a plain link.
+        return <EmbedFrame provider="wavlake" url={token} class={`embeddedContent ${lastClass}`} />;
       }}
     </For>
   };

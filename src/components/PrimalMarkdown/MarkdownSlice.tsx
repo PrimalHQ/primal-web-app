@@ -54,10 +54,16 @@ const MarkdownSlice: Component<{
 
       const regex = /(([^<>()[\]\\.,;:\s@\"]+(\.[^<>()[\]\\.,;:\s@\"]+)*)|(\".+\"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))/g;
 
-      let cont = props.content.replace(regex, (e) => {
-        const arr = e.split('@');
+      // Per word, and only for short words with an '@': running this regex over a whole article made
+      // long runs of text without '@' take quadratic time.
+      let cont = props.content.replace(/\S+/g, (word) => {
+        if (word.length > 320 || !word.includes('@')) return word;
 
-        return `${arr[0]}&#8203;@${arr[1]}`;
+        return word.replace(regex, (e) => {
+          const arr = e.split('@');
+
+          return `${arr[0]}&#8203;@${arr[1]}`;
+        });
       });
 
       // Replace single line breaks with spaces
