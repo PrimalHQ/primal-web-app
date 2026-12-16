@@ -19,9 +19,12 @@ export const isSignedBy = (ev: SignedEventLike | undefined | null, pubkey: strin
   if (!Array.isArray(ev.tags) || typeof ev.content !== 'string' || typeof ev.created_at !== 'number') return false;
 
   try {
-    // verifyEvent caches its result on the object it is given, so pass a copy.
+    // verifyEvent caches its result on the object it is given (a symbol property, which a
+    // spread copy would carry over from a locally signed event), so pass a fresh object with
+    // only the signed fields.
+    const { id, pubkey: pk, sig, kind: k, created_at, content, tags } = ev;
     // @ts-ignore the shape is checked above
-    return verifyEvent({ ...ev });
+    return verifyEvent({ id, pubkey: pk, sig, kind: k, created_at, content, tags });
   } catch {
     return false;
   }

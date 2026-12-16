@@ -41,6 +41,7 @@ import { useAppContext } from "./AppContext";
 import { calculateDMContactsOffset, calculateDMConversationOffset, handleSubscriptionAsync } from "../utils";
 import { DMContact, emptyPaging, fetchDMContacts, fetchDMConversation, fetchDMConversationNew, PaginationInfo } from "../megaFeeds";
 import { logError, logWarning } from "../lib/logger";
+import { isSignedBy } from "../lib/verify";
 import { fetchUserProfile } from "../handleNotes";
 import { accountStore, hasPublicKey } from "../stores/accountStore";
 
@@ -386,18 +387,51 @@ const actualDecrypt = (pubkey: string, message: string) => {
     decrypt(pubkey, message).then((m) => {
       resolve(m)
     }).catch((reason) => {
-      logWarning('Failed to decrypt, will retry: ', message, reason);
+      logWarning('Failed to decrypt, will retry: ', reason);
       resolve('');
     });
   });
 }
 
+// A DM from the cache is shown only if it is a validly signed kind 4 between the
+// user and this contact: written by one of them and addressed (`p` tag) to the
+// other. Anything else (unsigned, forged, or another conversation's message) is
+// dropped, so the cache can't invent, reattribute or relabel messages.
+const isConversationMessage = (ev: NostrMessageEncryptedContent, contact: string) => {
+  const me = accountStore.publicKey;
+  if (!me || !contact) return false;
+
+  const recipients = (Array.isArray(ev.tags) ? ev.tags : [])
+    .filter(t => Array.isArray(t) && t[0] === 'p')
+    .map(t => t[1]);
+
+  if (ev.pubkey === contact && recipients.includes(me)) {
+    return isSignedBy(ev, contact, Kind.EncryptedDirectMessage);
+  }
+
+  if (ev.pubkey === me && recipients.includes(contact)) {
+    return isSignedBy(ev, me, Kind.EncryptedDirectMessage);
+  }
+
+  return false;
+};
+
 const decryptMessages = async (contact: string, encrypted: NostrMessageEncryptedContent[],  then: (messages: DirectMessage[]) => void) => {
 
   let newMessages: DirectMessage[] = [];
+  const seen = new Set<string>();
 
   for (let i = 0; i < encrypted.length; i++) {
     const eMsg = encrypted[i];
+
+    if (seen.has(eMsg.id)) continue;
+
+    if (!isConversationMessage(eMsg, contact)) {
+      logWarning('Dropped a DM that is not a signed message of this conversation: ', eMsg?.id);
+      continue;
+    }
+
+    seen.add(eMsg.id);
 
     try {
       const content = await actualDecrypt(contact, eMsg.content);
@@ -532,7 +566,10 @@ const getConversation = async (contact: string | null | undefined) => {
   updateStore('conversationPaging', () => ({ ...paging }));
 
   decryptMessages(contact, store.encryptedMessages, (newMessages) => {
-    updateStore('messages', (conv) => [ ...conv, ...newMessages ]);
+    const existing = new Set(store.messages.map(m => m.id));
+    const filtered = newMessages.filter(m => !existing.has(m.id));
+
+    updateStore('messages', (conv) => [ ...conv, ...filtered ]);
     updateStore('isFetchingMessages', () => false);
   });
 };
