@@ -38,10 +38,27 @@ export const readServerOverride = (key: ServerOverrideKey) => {
   return value;
 };
 
+// One of Primal's own servers (e.g. cache1.primal.net or cache2.primal.net), over an encrypted
+// connection. The hostname must be primal.net or end in ".primal.net", so look-alikes such as
+// evilprimal.net or primal.net.example.com don't count.
+export const isPrimalServerUrl = (value: string) => {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'wss:' && url.protocol !== 'https:') return false;
+
+    const host = url.hostname.toLowerCase();
+    return host === 'primal.net' || host.endsWith('.primal.net');
+  } catch {
+    return false;
+  }
+};
+
+// The overrides that point away from Primal's servers: these are shown in the banner.
+// Switching between Primal's own servers is not.
 export const activeServerOverrides = () =>
   serverOverrideKeys.reduce<{ key: ServerOverrideKey, url: string }[]>((acc, key) => {
     const url = readServerOverride(key);
-    return url ? [ ...acc, { key, url } ] : acc;
+    return url && !isPrimalServerUrl(url) ? [ ...acc, { key, url } ] : acc;
   }, []);
 
 export const clearServerOverrides = () => {

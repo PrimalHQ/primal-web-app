@@ -6,29 +6,36 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding: 8px 16px;
-  background-color: var(--warning-color, #e5a00d);
-  color: #111;
-  font-size: 14px;
+  gap: 4px 12px;
+  padding: 6px 16px;
+  background-color: var(--background-site);
+  border-bottom: 1px solid var(--devider);
+  color: var(--accent);
+  font-size: 13px;
   line-height: 18px;
   text-align: center;
 
   .host {
-    font-weight: 700;
+    font-weight: 600;
     word-break: break-all;
   }
 
   button {
     margin: 0;
-    padding: 4px 12px;
+    padding: 0;
     width: auto;
-    border: 1px solid #111;
-    border-radius: 4px;
-    background: transparent;
-    color: #111;
-    font-size: 14px;
+    border: none;
+    background: none;
+    color: var(--accent);
+    font-size: 13px;
     font-weight: 600;
+    height: auto;
+    box-shadow: none;
+    text-decoration: underline;
     cursor: pointer;
+
+    &:hover {
+      color: var(--accent-links);
+    }
   }
 }

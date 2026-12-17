@@ -25,7 +25,7 @@ const ServerOverrideBanner: Component = () => {
 
   return (
     <Show when={overrides().length > 0}>
-      <div class={styles.banner} role="alert">
+      <div class={styles.banner} role="status">
         <span>
           You are connected to a non-Primal server:{' '}
           <For each={overrides()}>
