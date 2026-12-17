@@ -21,6 +21,7 @@ import ConfirmModal from '../../components/ConfirmModal/ConfirmModal';
 import { createStore } from 'solid-js/store';
 import { checkBlossomServer } from '../../utils';
 import { accountStore, addBlossomServers, appendBlossomServers, removeBlossomMirrors, removeBlossomServers } from '../../stores/accountStore';
+import { readKeepMediaMetadata, saveKeepMediaMetadata } from '../../lib/localStore';
 
 const Blossom: Component = () => {
   const settings = useSettingsContext();
@@ -34,6 +35,17 @@ const Blossom: Component = () => {
   const [confirmNoMirrors, setConfirmNoMirrors] = createSignal(false);
 
   const [serverAvailability, setServerAvailability] = createStore<Record<string, boolean>>({});
+
+  const [keepMetadata, setKeepMetadata] = createSignal(readKeepMediaMetadata(accountStore.publicKey));
+
+  createEffect(on(() => accountStore.publicKey, (pubkey) => {
+    setKeepMetadata(readKeepMediaMetadata(pubkey));
+  }));
+
+  const toggleKeepMetadata = (keep: boolean) => {
+    saveKeepMediaMetadata(accountStore.publicKey, keep);
+    setKeepMetadata(readKeepMediaMetadata(accountStore.publicKey));
+  };
 
   createEffect(on(() => accountStore.blossomServers, (bServers) => {
     if (!bServers || hasMirrors()) return;
@@ -284,6 +296,23 @@ const Blossom: Component = () => {
           }}
           onAbort={() => setConfirmNoMirrors(false)}
         />
+      </div>
+
+      <div class={styles.settingsContentBorderless}>
+        <div class={`${styles.bigCaption}`}>
+          {intl.formatMessage(t.blossomPage.photoMetadata)}
+        </div>
+
+        <CheckBox
+          id={'toggleKeepMetadata'}
+          onChange={toggleKeepMetadata}
+          checked={keepMetadata()}
+          label={intl.formatMessage(t.blossomPage.keepMetadata)}
+        />
+
+        <div class={styles.moderationDescription}>
+          {intl.formatMessage(t.blossomPage.keepMetadataDescription)}
+        </div>
       </div>
     </>
   )

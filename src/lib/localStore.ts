@@ -62,6 +62,8 @@ export type LocalStore = {
   eventQueue: NostrRelaySignedEvent[] | undefined,
   // Kept only on this device on purpose: a value synced through the cache server could be raised by it.
   quickZapCap: number | undefined,
+  // Off by default: photo location and camera details are removed before upload.
+  keepMediaMetadata: boolean | undefined,
 };
 
 export type UploadTime = {
@@ -126,6 +128,7 @@ export const emptyStorage: LocalStore = {
   membershipStatus: undefined,
   eventQueue: undefined,
   quickZapCap: undefined,
+  keepMediaMetadata: undefined,
 }
 
 export const storageName = (pubkey?: string) => {
@@ -970,6 +973,23 @@ export const saveQuickZapCap = (pubkey: string | undefined, cap: number) => {
   store.quickZapCap = cap;
 
   setStorage(pubkey, store);
+};
+
+export const saveKeepMediaMetadata = (pubkey: string | undefined, keep: boolean) => {
+  if (!pubkey) return;
+
+  const store = getStorage(pubkey);
+
+  store.keepMediaMetadata = keep;
+
+  setStorage(pubkey, store);
+};
+
+// True only if the user turned "Keep photo metadata" on (Settings → Media Uploads).
+export const readKeepMediaMetadata = (pubkey: string | undefined) => {
+  if (!pubkey) return false;
+
+  return getStorage(pubkey).keepMediaMetadata === true;
 };
 
 export const readQuickZapCap = (pubkey: string | undefined) => {

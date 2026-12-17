@@ -12,6 +12,9 @@ import { signEvent } from '../../lib/nostrAPI';
 import { logInfo, logWarning } from '../../lib/logger';
 import { useToastContext } from '../Toaster/Toaster';
 import { accountStore } from '../../stores/accountStore';
+import { blossomServerTag, CheckedBlob, checkUploadResponse, isBlobHashVerified, usableBlossomServers } from '../../lib/blossom';
+import { stripFileMetadata } from '../../lib/stripMetadata';
+import { readKeepMediaMetadata } from '../../lib/localStore';
 
 const MB = 1024 * 1024;
 
@@ -52,6 +55,9 @@ const UploaderBlossom: Component<{
     return accountStore.blossomServers[0] || primalBlossom;
   }
 
+  // The hash of the file sent in the current upload (after metadata removal).
+  let sentSha = '';
+
 
   const xhrOnProgress = (e: ProgressEvent) => {
     if (e.lengthComputable) {
@@ -63,10 +69,26 @@ const UploaderBlossom: Component<{
 
   const xhrOnLoad = (e: ProgressEvent) => {
     if ((uploadState.xhr?.status || 200) < 300) {
-      const response = JSON.parse(uploadState.xhr?.responseText || '{}');
-      props.onSuccsess && props.onSuccsess(response.url, props.uploadId);
+      let response: unknown;
+      try {
+        response = JSON.parse(uploadState.xhr?.responseText || '{}');
+      } catch {
+        response = undefined;
+      }
 
-      mirrorUpload(response);
+      const blob = checkUploadResponse(response);
+
+      if (!blob) {
+        logWarning('Unusable media server response: ', response);
+        toaster?.sendWarning('The media server sent an unexpected answer, so the file was not added. Check your media server settings.');
+        resetUpload();
+        props.onFail && props.onFail('', props.uploadId);
+        return;
+      }
+
+      props.onSuccsess && props.onSuccsess(blob.url, props.uploadId);
+
+      mirrorUpload(blob, sentSha);
       resetUpload();
       return;
     }
@@ -97,21 +119,40 @@ const UploaderBlossom: Component<{
     }));
   };
 
-  const mirrorUpload = async (blob: BlobDescriptor) => {
-    const mirrors = accountStore.blossomServers.slice(1) || [];
+  // Copies the uploaded file to the mirror servers. Each mirror gets its own signature, naming
+  // only that server, and only for a hash that was checked against the stored file.
+  const mirrorUpload = async (blob: CheckedBlob, sha: string) => {
+    const mirrors = usableBlossomServers(accountStore.blossomServers.slice(1) || []);
     if (mirrors.length === 0) return;
 
-    let auth = await BlossomClient.createUploadAuth(signEvent, blob.sha256, { message: 'media upload mirroring'});
-    setUploadState('auth', () => ({ ...auth }));
+    if (!(await isBlobHashVerified(blob, sha))) {
+      logWarning('Not mirroring: the stored file does not match its hash ', blob.url);
+      toaster?.sendWarning('The file was uploaded, but not copied to your mirror servers: the media server returned a file that does not match.');
+      return;
+    }
+
+    const descriptor = {
+      url: blob.url,
+      sha256: blob.sha256,
+      size: blob.size || 0,
+      type: blob.type,
+      uploaded: Math.floor(Date.now() / 1000),
+    } as BlobDescriptor;
 
     for (let server of mirrors) {
       try {
-        BlossomClient.mirrorBlob(server, blob, { auth });
-      } catch {
-        logWarning('Failed to mirror to: ', server)
+        const auth = await BlossomClient.createUploadAuth(
+          signEvent,
+          blob.sha256,
+          { message: 'media upload mirroring', servers: blossomServerTag(server) },
+        );
+
+        BlossomClient.mirrorBlob(server, descriptor, { auth })
+          .catch(e => logWarning('Failed to mirror to: ', server, e));
+      } catch (e) {
+        logWarning('Failed to mirror to: ', server, e);
       }
     }
-
   };
 
   const clearXHR = () => {
@@ -144,8 +185,13 @@ const UploaderBlossom: Component<{
     return size <= MB * limit;
   };
 
-  const uploadFile = async (file: File) => {
+  const uploadFile = async (originalFile: File) => {
     const url = mainServer();
+
+    // Location and camera details are removed unless the user chose to keep them.
+    const file = readKeepMediaMetadata(accountStore.publicKey)
+      ? originalFile
+      : await stripFileMetadata(originalFile);
 
     setUploadState(() => ({
       isUploading: true,
@@ -171,7 +217,11 @@ const UploaderBlossom: Component<{
     if (!xhr) return;
 
     try {
-      const auth = await BlossomClient.createUploadAuth(signEvent, file, { message: 'media upload' });
+      const auth = await BlossomClient.createUploadAuth(
+        signEvent,
+        file,
+        { message: 'media upload', servers: blossomServerTag(url) },
+      );
 
       setUploadState('auth', () => ({ ...auth }));
 
@@ -181,6 +231,7 @@ const UploaderBlossom: Component<{
       const uploadUrl = url.endsWith('/') ? `${url}upload` : `${url}/upload`;
 
       const fileSha = await sha256(file);
+      sentSha = fileSha;
 
       let headers = {
         "X-SHA-256": fileSha,

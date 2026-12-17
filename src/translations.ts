@@ -2037,6 +2037,21 @@ export const settings = {
       defaultMessage: 'Suggested media mirror servers',
       description: 'Title of the suggested media mirror server list section of the Blossom settings sub-page',
     },
+    photoMetadata: {
+      id: 'settings.blossom.photoMetadata',
+      defaultMessage: 'Photo Metadata',
+      description: 'Title of the photo metadata section of the Blossom settings sub-page',
+    },
+    keepMetadata: {
+      id: 'settings.blossom.keepMetadata',
+      defaultMessage: 'Keep photo metadata (location, camera details)',
+      description: 'Label of the checkbox that keeps photo metadata on upload',
+    },
+    keepMetadataDescription: {
+      id: 'settings.blossom.keepMetadataDescription',
+      defaultMessage: 'Photos can contain the place where they were taken and details about your device. By default this is removed from JPEG, PNG and WebP images before they are uploaded. Turn this on only if you want to publish it.',
+      description: 'Description of the keep photo metadata setting',
+    },
   },
   network: {
     title: {

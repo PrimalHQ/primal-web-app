@@ -65,3 +65,63 @@ export const findBlossomMirror = async (hash: string, servers: string[]) => {
 
   return (await pending) || undefined;
 };
+
+// ---------- uploads ----------
+
+const SHA256_RE = /^[0-9a-f]{64}$/;
+
+// The value of an upload auth's `server` tag: the server's hostname, so a signature made for one
+// server can't be used on another.
+export const blossomServerTag = (server: string) => new URL(server).hostname.toLowerCase();
+
+export type CheckedBlob = {
+  url: string,
+  sha256: string,
+  size?: number,
+  type?: string,
+};
+
+// The media server's answer to an upload, or undefined when it can't be used: the address must be a
+// public https URL whose file name starts with the file's sha256 (Blossom addresses files by hash),
+// so the server can't point the note at some other file or site.
+export const checkUploadResponse = (response: unknown): CheckedBlob | undefined => {
+  if (!response || typeof response !== 'object') return undefined;
+
+  const { url, sha256, size, type } = response as Record<string, unknown>;
+
+  if (!isPublicHttpsUrl(url) || typeof sha256 !== 'string') return undefined;
+
+  const sha = sha256.toLowerCase();
+  if (!SHA256_RE.test(sha)) return undefined;
+
+  const fileName = new URL(url).pathname.split('/').pop()?.toLowerCase() || '';
+  if (!fileName.startsWith(sha)) return undefined;
+
+  return {
+    url,
+    sha256: sha,
+    size: typeof size === 'number' ? size : undefined,
+    type: typeof type === 'string' ? type : undefined,
+  };
+};
+
+const sha256Hex = async (data: ArrayBuffer) => {
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+};
+
+// True if the file the server stored has the hash it claims. When the server kept the file we sent
+// (same hash) that is already known; otherwise (it resized or converted it) the stored file is
+// downloaded and hashed. Mirror signatures are made only for a hash checked this way.
+export const isBlobHashVerified = async (blob: CheckedBlob, sentSha: string) => {
+  if (blob.sha256 === sentSha) return true;
+
+  try {
+    const response = await fetch(blob.url);
+    if (!response.ok) return false;
+
+    return (await sha256Hex(await response.arrayBuffer())) === blob.sha256;
+  } catch {
+    return false;
+  }
+};
