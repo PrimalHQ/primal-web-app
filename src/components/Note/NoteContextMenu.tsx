@@ -13,6 +13,7 @@ import { NoteContextMenuInfo, useAppContext } from '../../contexts/AppContext';
 import ConfirmModal from '../ConfirmModal/ConfirmModal';
 import { nip19 } from 'nostr-tools';
 import { readSecFromStorage } from '../../lib/localStore';
+import { translateText } from '../../lib/translation';
 import { useNavigate } from '@solidjs/router';
 import { Kind } from '../../constants';
 import { urlEncode } from '../../utils';
@@ -150,6 +151,20 @@ const NoteContextMenu: Component<{
     toaster?.sendSuccess(intl.formatMessage(tToast.notePrimalTextCoppied));
   };
 
+  const translateNote = async () => {
+    if (!props.data) return;
+
+    // @ts-ignore
+    const content = note().content;
+    if (!content || typeof content !== 'string') return;
+
+    props.onClose();
+    const translated = await translateText(content);
+    if (translated) {
+      toaster?.sendSuccess(translated);
+    }
+  };
+
   const copyNoteId = () => {
     if (!props.data) return;
     navigator.clipboard.writeText(`nostr:${note().noteId}`);
@@ -275,6 +290,11 @@ const NoteContextMenu: Component<{
       {
         label: [Kind.UserPoll, Kind.ZapPoll].includes(props.data?.note?.msg.kind) ? intl.formatMessage(tActions.pollContext.copyText) : intl.formatMessage(tActions.noteContext.copyText),
         action: copyNoteText,
+        icon: 'copy_note_text',
+      },
+      {
+        label: 'Translate note',
+        action: translateNote,
         icon: 'copy_note_text',
       },
       {
