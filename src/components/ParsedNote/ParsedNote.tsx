@@ -178,7 +178,7 @@ export const groupGalleryImages = (noteHolder: HTMLDivElement | undefined) => {
       });
 };
 
-const ParsedNote: Component<{
+export type ParsedNoteProps = {
   note: PrimalNote,
   id?: string,
   ignoreMedia?: boolean,
@@ -196,7 +196,9 @@ const ParsedNote: Component<{
   rootNote?: PrimalNote,
   noPlaceholders?: boolean,
   footerSize?: 'xwide' | 'wide' | 'normal' | 'compact' | 'short' | 'mini',
-}> = (props) => {
+};
+
+const ParsedNote: Component<ParsedNoteProps> = (props) => {
 
   const intl = useIntl();
   const media = useMediaContext();

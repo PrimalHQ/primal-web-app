@@ -582,6 +582,20 @@
 
 }
 
+.translationSelect {
+  width: 100%;
+  height: 36px;
+  padding-inline: 12px;
+  border: none;
+  border-radius: 18px;
+  background-color: var(--background-input);
+  color: var(--text-secondary);
+  font-size: 16px;
+  font-weight: 600;
+  outline: none;
+  margin-bottom: 16px;
+}
+
 .relayInput {
   position: relative;
 
