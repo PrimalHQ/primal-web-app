@@ -186,6 +186,21 @@ export const actions = {
     defaultMessage: 'see more',
     description: 'See more label',
   },
+  translatePost: {
+    id: 'actions.translatePost',
+    defaultMessage: 'Translate post',
+    description: 'Label for the action that translates a note',
+  },
+  showOriginal: {
+    id: 'actions.showOriginal',
+    defaultMessage: 'Show original',
+    description: 'Label for the action that shows the untranslated note',
+  },
+  showTranslation: {
+    id: 'actions.showTranslation',
+    defaultMessage: 'Show translation',
+    description: 'Label for the action that shows the translated note',
+  },
   newNote: {
     id: 'actions.newNote',
     defaultMessage: 'New Note',
@@ -1093,6 +1108,16 @@ export const note = {
     defaultMessage: 'Note preview',
     description: 'Caption for preview when creating a new note'
   },
+  translating: {
+    id: 'note.translating',
+    defaultMessage: 'Translating...',
+    description: 'Label shown while a note is being translated',
+  },
+  translateFailed: {
+    id: 'note.translateFailed',
+    defaultMessage: 'Translation failed. Check your translation settings.',
+    description: 'Error shown when a note could not be translated',
+  },
   mentionIndication: {
     id: 'note.mentionIndication',
     defaultMessage: '\[note by {name}\]',
@@ -1845,6 +1870,58 @@ export const settings = {
       id: 'settings.appearance.caption',
       defaultMessage: 'Select a theme',
       description: 'Caption for theme selection',
+    },
+  },
+  translation: {
+    title: {
+      id: 'settings.translation.title',
+      defaultMessage: 'Translation',
+      description: 'Title of the translation settings sub-page',
+    },
+    caption: {
+      id: 'settings.translation.caption',
+      defaultMessage: 'Preferred language',
+      description: 'Caption for the translation target language selection',
+    },
+    description: {
+      id: 'settings.translation.description',
+      defaultMessage: 'Posts are translated into this language. Primal uses your browser\'s built-in on-device translation when available, otherwise a LibreTranslate-compatible server you configure below.',
+      description: 'Description of how note translation works',
+    },
+    targetLanguage: {
+      id: 'settings.translation.targetLanguage',
+      defaultMessage: 'Translate posts into',
+      description: 'Label for the translation target language selector',
+    },
+    libreSection: {
+      id: 'settings.translation.libreSection',
+      defaultMessage: 'LibreTranslate server (optional)',
+      description: 'Caption for the LibreTranslate server settings',
+    },
+    libreDescription: {
+      id: 'settings.translation.libreDescription',
+      defaultMessage: 'Used as a fallback when on-device translation is not available. The server receives the text of the notes you translate.',
+      description: 'Description for the LibreTranslate server setting',
+    },
+    libreTranslateUrlPlaceholder: {
+      id: 'settings.translation.libreTranslateUrlPlaceholder',
+      defaultMessage: 'https://libretranslate.com',
+      description: 'Placeholder for the LibreTranslate server URL input',
+    },
+    apiKey: {
+      id: 'settings.translation.apiKey',
+      defaultMessage: 'API key (optional)',
+      description: 'Label for the LibreTranslate API key input',
+    },
+    apiKeyPlaceholder: {
+      id: 'settings.translation.apiKeyPlaceholder',
+      defaultMessage: 'API key',
+      description: 'Placeholder for the LibreTranslate API key input',
+    },
+    invalidUrl: {
+      id: 'settings.translation.invalidUrl',
+      defaultMessage: 'Enter a valid http(s) URL',
+      description: 'Error shown when the LibreTranslate URL is invalid',
     },
   },
   homeFeeds: {

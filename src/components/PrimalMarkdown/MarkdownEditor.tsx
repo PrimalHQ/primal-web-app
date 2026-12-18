@@ -64,6 +64,8 @@ const MarkdownSlice: Component<{
 
     } catch(err) {
       console.error('Failed init milkdown editor: ', err);
+    }
+  });
 
   onCleanup(() => editor()?.destroy());
 
