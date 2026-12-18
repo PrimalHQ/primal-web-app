@@ -98,6 +98,7 @@ const Appearance: Component = () => {
             onSelect={handleEmojiSelect}
             onClose={() => setShowEmojiPicker(false)}
             anchorRef={emojiButtonRef}
+            allowCustomEmojis={false}
           />
         </Show>
       </div>

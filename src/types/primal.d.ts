@@ -17,13 +17,29 @@ export type TopZap = {
 }
 
 // NIP-25 and NIP-30: Emoji Reactions
+export type CustomEmojiMetadata = {
+  shortcode: string;
+  imageUrl: string;
+  category?: string;
+};
+
+export type ReactionMetadata = {
+  eventId?: string;
+  imageUrl?: string;
+  shortcode?: string;
+  rawEmoji?: string;
+};
+
 export type EmojiReaction = {
-  emoji: string;           // Unicode emoji or :shortcode:
+  emoji: string;           // Normalized unicode emoji or :shortcode:
+  rawEmoji: string;        // Raw Nostr reaction content
   count: number;
   users: string[];         // pubkeys who reacted
   isCustom: boolean;
-  imageUrl?: string;       // For custom emojis (NIP-30)
+  imageUrl?: string;       // Validated http(s) URL for NIP-30 custom emojis
+  shortcode?: string;      // Shortcode without colons for NIP-30 custom emojis
   userReacted: boolean;    // Current user has used this reaction
+  userEventId?: string;    // Current user's kind 7 event ID for NIP-09 deletion
 };
 
 export type ReactionSummary = {

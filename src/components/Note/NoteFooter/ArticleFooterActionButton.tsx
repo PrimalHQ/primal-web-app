@@ -1,5 +1,5 @@
-import { Component, createEffect, onCleanup } from 'solid-js';
-import { PrimalArticle, PrimalNote } from '../../../types/primal';
+import { Component, Show } from 'solid-js';
+import { PrimalArticle } from '../../../types/primal';
 
 import styles from './NoteFooter.module.scss';
 
@@ -18,12 +18,15 @@ const ArticleFooterActionButton: Component<{
   onClick?: (e: MouseEvent) => void,
   onMouseDown?: (e: MouseEvent) => void,
   onMouseUp?: (e: MouseEvent) => void,
+  onMouseLeave?: (e: MouseEvent) => void,
   onTouchStart?: (e: TouchEvent) => void,
   onTouchEnd?: (e: TouchEvent) => void,
   label: string | number,
   hidden?: boolean,
   title?: string,
   large?: boolean,
+  reactionEmoji?: string,
+  reactionImageUrl?: string,
 }> = (props) => {
 
   return (
@@ -33,15 +36,38 @@ const ArticleFooterActionButton: Component<{
       onClick={props.onClick ?? (() => {})}
       onMouseDown={props.onMouseDown ?? (() => {})}
       onMouseUp={props.onMouseUp ?? (() => {})}
+      onMouseLeave={props.onMouseLeave ?? (() => {})}
       onTouchStart={props.onTouchStart ?? (() => {})}
       onTouchEnd={props.onTouchEnd ?? (() => {})}
       disabled={props.disabled}
+      title={props.title}
     >
       <div class={`${buttonTypeClasses[props.type]} ${props.large ? styles.large : ''}`}>
-        <div
-          class={`${styles.icon} ${props.large ? styles.large : ''}`}
-          style={props.hidden ? 'visibility: hidden': 'visibility: visible'}
-        ></div>
+        <Show
+          when={props.reactionImageUrl || props.reactionEmoji}
+          fallback={
+            <div
+              class={`${styles.icon} ${props.large ? styles.large : ''}`}
+              style={props.hidden ? 'visibility: hidden': 'visibility: visible'}
+            ></div>
+          }
+        >
+          <div
+            class={`${styles.reactionEmoji} ${props.large ? styles.large : ''}`}
+            style={props.hidden ? 'visibility: hidden': 'visibility: visible'}
+          >
+            <Show
+              when={props.reactionImageUrl}
+              fallback={props.reactionEmoji}
+            >
+              <img
+                src={props.reactionImageUrl}
+                alt={props.reactionEmoji || 'reaction'}
+                class={`${styles.customReactionEmoji} ${props.large ? styles.large : ''}`}
+              />
+            </Show>
+          </div>
+        </Show>
         <div class={styles.statNumber}>{props.label || ''}</div>
       </div>
     </button>

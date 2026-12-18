@@ -1,78 +1,146 @@
-import { NostrEvent } from '../types/primal';
+import { CustomEmojiMetadata, EmojiReaction, EventCoordinate, ReactionSummary } from '../types/primal';
+import { Kind } from '../constants';
+import { safeUrl } from './url';
 
-export type EmojiReaction = {
-  emoji: string;           // Unicode emoji or :shortcode:
-  count: number;
-  users: string[];         // pubkeys who reacted
-  isCustom: boolean;
-  imageUrl?: string;       // For custom emojis (NIP-30)
-  userReacted: boolean;    // Current user has used this reaction
+export type { CustomEmojiMetadata, EmojiReaction, ReactionSummary };
+
+export type ReactionEventLike = {
+  id?: string;
+  pubkey?: string;
+  content?: string;
+  tags?: string[][];
+  created_at?: number;
 };
 
-export type ReactionSummary = {
-  reactions: Map<string, EmojiReaction>;
-  totalCount: number;
-  userReactions: string[]; // Emojis the current user has used
+export type ParsedReaction = {
+  emoji: string;        // Normalized display emoji ('❤️' for '+', or unicode, or ':shortcode:')
+  rawEmoji: string;     // Raw Nostr content
+  isCustom: boolean;
+  shortcode?: string;
+  imageUrl?: string;    // Validated http(s) URL only
+  eventId?: string;
+  pubkey: string;
 };
 
 /**
- * Aggregate reaction events into a summary
- * Follows NIP-25 and NIP-30 specifications
+ * Validate a NIP-30 custom emoji image URL (http/https only).
+ */
+export function isValidEmojiUrl(url?: string): string | undefined {
+  return safeUrl(url);
+}
+
+/**
+ * Convert legacy '+' or empty reaction content to heart emoji for display and grouping.
+ */
+export function normalizeReactionEmoji(emoji: string): string {
+  const trimmed = (emoji || '').trim();
+  if (!trimmed || trimmed === '+') {
+    return '❤️';
+  }
+  return trimmed;
+}
+
+/**
+ * Check if a reaction content is a NIP-30 custom emoji shortcode (:shortcode:).
+ */
+export function isCustomEmoji(content: string): boolean {
+  return /^:[a-zA-Z0-9_-]+:$/.test(content);
+}
+
+/**
+ * Extract validated NIP-30 custom emoji data from reaction content and event tags.
+ */
+export function extractCustomEmojiData(
+  content: string,
+  tags?: string[][],
+): { shortcode: string; imageUrl: string } | null {
+  if (!isCustomEmoji(content) || !Array.isArray(tags)) return null;
+
+  const shortcode = content.slice(1, -1);
+  const emojiTag = tags.find(t => t[0] === 'emoji' && t[1] === shortcode && t[2]);
+  if (!emojiTag) return null;
+
+  const validatedUrl = safeUrl(emojiTag[2]);
+  if (!validatedUrl) return null;
+
+  return {
+    shortcode,
+    imageUrl: validatedUrl,
+  };
+}
+
+/**
+ * Parse a single kind 7 reaction event (NIP-25 + NIP-30).
+ */
+export function parseReactionEvent(event: ReactionEventLike): ParsedReaction {
+  const rawEmoji = event.content || '+';
+  const custom = extractCustomEmojiData(rawEmoji, event.tags);
+  const emoji = custom ? `:${custom.shortcode}:` : normalizeReactionEmoji(rawEmoji);
+
+  return {
+    emoji,
+    rawEmoji,
+    isCustom: !!custom,
+    shortcode: custom?.shortcode,
+    imageUrl: custom?.imageUrl,
+    eventId: event.id,
+    pubkey: event.pubkey || '',
+  };
+}
+
+/**
+ * Aggregate kind 7 reaction events into a grouped summary (NIP-25 & NIP-30).
  */
 export function aggregateReactions(
-  events: NostrEvent[],
-  currentUserPubkey?: string
+  events: ReactionEventLike[],
+  currentUserPubkey?: string,
 ): ReactionSummary {
   const reactions = new Map<string, EmojiReaction>();
   let totalCount = 0;
   const userReactions: string[] = [];
 
-  console.log('[aggregateReactions] Processing reactions:', {
-    eventCount: events.length,
-    currentUserPubkey,
-  });
-
   for (const event of events) {
-    // NIP-25: content is the reaction (emoji or '+' for like)
-    const emoji = event.content || '+';
-    const pubkey = event.pubkey;
+    if (!event?.pubkey) continue;
 
-    if (currentUserPubkey && pubkey === currentUserPubkey) {
-      console.log('[aggregateReactions] Found user reaction:', {
-        emoji,
-        eventPubkey: pubkey,
-        currentUserPubkey,
-        match: pubkey === currentUserPubkey,
-      });
-    }
+    const parsed = parseReactionEvent(event);
+    const key = parsed.emoji;
 
-    // NIP-30: Check for custom emoji
-    const emojiTag = event.tags.find(t => t[0] === 'emoji');
-    const isCustom = !!emojiTag;
-    const imageUrl = emojiTag?.[2];
-
-    if (!reactions.has(emoji)) {
-      reactions.set(emoji, {
-        emoji,
+    if (!reactions.has(key)) {
+      reactions.set(key, {
+        emoji: parsed.emoji,
+        rawEmoji: parsed.rawEmoji,
         count: 0,
         users: [],
-        isCustom,
-        imageUrl,
-        userReacted: false
+        isCustom: parsed.isCustom,
+        imageUrl: parsed.imageUrl,
+        shortcode: parsed.shortcode,
+        userReacted: false,
       });
     }
 
-    const reaction = reactions.get(emoji)!;
+    const reaction = reactions.get(key)!;
 
-    // Only count unique users per emoji (prevent spam)
-    if (!reaction.users.includes(pubkey)) {
-      reaction.users.push(pubkey);
+    // Backfill custom emoji image if an earlier event lacked a valid tag
+    if (!reaction.imageUrl && parsed.imageUrl) {
+      reaction.isCustom = true;
+      reaction.imageUrl = parsed.imageUrl;
+      reaction.shortcode = parsed.shortcode;
+    }
+
+    // Deduplicate per (emoji, pubkey)
+    if (!reaction.users.includes(parsed.pubkey)) {
+      reaction.users.push(parsed.pubkey);
       reaction.count++;
       totalCount++;
 
-      if (currentUserPubkey && pubkey === currentUserPubkey) {
+      if (currentUserPubkey && parsed.pubkey === currentUserPubkey) {
         reaction.userReacted = true;
-        userReactions.push(emoji);
+        if (parsed.eventId) {
+          reaction.userEventId = parsed.eventId;
+        }
+        if (!userReactions.includes(key)) {
+          userReactions.push(key);
+        }
       }
     }
   }
@@ -80,53 +148,76 @@ export function aggregateReactions(
   return {
     reactions,
     totalCount,
-    userReactions
+    userReactions,
   };
 }
 
 /**
- * Check if a reaction content is a custom emoji shortcode
- * NIP-30: Custom emojis are in format :shortcode:
+ * Parse NIP-30 ['emoji', shortcode, url] tags from kind 10030 or kind 30030 events.
  */
-export function isCustomEmoji(content: string): boolean {
-  return /^:[\w_]+:$/.test(content);
+export function parseCustomEmojisFromEvent(
+  event: { tags?: string[][] },
+  fallbackCategory = 'Custom',
+): CustomEmojiMetadata[] {
+  if (!Array.isArray(event?.tags)) return [];
+
+  const titleTag = event.tags.find(t => t[0] === 'title' && t[1]);
+  const dTag = event.tags.find(t => t[0] === 'd' && t[1]);
+  const category = titleTag?.[1] || dTag?.[1] || fallbackCategory;
+
+  const result: CustomEmojiMetadata[] = [];
+
+  for (const tag of event.tags) {
+    if (tag[0] !== 'emoji' || !tag[1] || !tag[2]) continue;
+    if (!/^[a-zA-Z0-9_-]+$/.test(tag[1])) continue;
+
+    const validatedUrl = safeUrl(tag[2]);
+    if (!validatedUrl) continue;
+
+    result.push({
+      shortcode: tag[1],
+      imageUrl: validatedUrl,
+      category,
+    });
+  }
+
+  return result;
 }
 
 /**
- * Extract custom emoji data from a reaction event
- * NIP-30: Custom emoji metadata is in 'emoji' tag
+ * Extract NIP-30 emoji set coordinates (kind 30030 'a' tags) from a kind 10030 event.
  */
-export function extractCustomEmojiData(event: NostrEvent): { shortcode: string; imageUrl: string } | null {
-  if (!isCustomEmoji(event.content)) return null;
+export function extractEmojiSetCoordinates(event: { tags?: string[][] }): EventCoordinate[] {
+  if (!Array.isArray(event?.tags)) return [];
 
-  const shortcode = event.content.slice(1, -1);  // Remove colons
-  const emojiTag = event.tags.find(t => t[0] === 'emoji' && t[1] === shortcode);
+  const coords: EventCoordinate[] = [];
 
-  if (!emojiTag || !emojiTag[2]) return null;
+  for (const tag of event.tags) {
+    if (tag[0] !== 'a' || !tag[1]) continue;
+    const parts = tag[1].split(':');
+    if (parts.length < 3) continue;
 
-  return {
-    shortcode,
-    imageUrl: emojiTag[2]
-  };
+    const kind = parseInt(parts[0], 10);
+    const pubkey = parts[1];
+    const identifier = parts.slice(2).join(':');
+
+    if (kind === Kind.EmojiSet && pubkey && identifier !== undefined) {
+      coords.push({ kind, pubkey, identifier });
+    }
+  }
+
+  return coords;
 }
 
 /**
- * Common emoji reactions for quick access
+ * Common emoji reactions for quick access in the floating reaction bar.
  */
 export const COMMON_REACTIONS = [
-  '+',      // Like/Heart (NIP-25 standard)
-  '🔥',     // Fire
-  '👍',     // Thumbs up
-  '🤙',     // Hang loose
-  '🫂',     // Hugging
-  '😂',     // Laughing
-  '🤔',     // Thinking
-  '💯',     // 100
+  '❤️',
+  '🔥',
+  '🤙',
+  '👍',
+  '😂',
+  '🫡',
+  '💯',
 ];
-
-/**
- * Convert old '+' content to heart emoji for display
- */
-export function normalizeReactionEmoji(emoji: string): string {
-  return emoji === '+' ? '❤️' : emoji;
-}

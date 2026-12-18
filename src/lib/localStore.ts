@@ -1,7 +1,7 @@
 import { emptyPoll, PollState } from "../components/NewNote/NewPoll";
 import { TopicStat } from "../megaFeeds";
 import { convertToUser, userName } from "../stores/profile";
-import { EmojiOption, MembershipStatus, NostrRelays, NostrRelaySignedEvent, NostrStats, PrimalArticleFeed, PrimalDVM, PrimalFeed, PrimalUser, SelectionOption, SenderMessageCount, UserRelation, UserStats } from "../types/primal";
+import { EmojiOption, MembershipStatus, NostrRelays, NostrRelaySignedEvent, NostrStats, PrimalArticleFeed, PrimalDVM, PrimalFeed, PrimalUser, ReactionMetadata, SelectionOption, SenderMessageCount, UserRelation, UserStats } from "../types/primal";
 import { LegendCustomizationConfig } from "./premium";
 import { StreamingData } from "./streaming";
 
@@ -17,6 +17,7 @@ export type LocalStore = {
   relaySettings: NostrRelays,
   likes: string[], // Deprecated: Use reactions instead (kept for migration)
   reactions: Record<string, string[]>, // noteId -> emoji[] mapping
+  reactionDetails?: Record<string, Record<string, ReactionMetadata>>, // noteId -> emoji -> metadata (eventId, NIP-30 imageUrl)
   feeds: PrimalFeed[];
   homeFeeds: PrimalArticleFeed[],
   readsFeeds: PrimalArticleFeed[],
@@ -90,6 +91,7 @@ export const emptyStorage: LocalStore = {
   relaySettings: {},
   likes: [],
   reactions: {},
+  reactionDetails: {},
   feeds: [],
   homeFeeds: [],
   readsFeeds: [],
@@ -318,6 +320,36 @@ export const saveReactions = (pubkey: string | undefined, reactions: Record<stri
   store.reactions = { ...reactions };
 
   setStorage(pubkey, store);
+};
+
+/**
+ * Save reaction metadata (event IDs for NIP-09 undo, NIP-30 image URLs) to local storage.
+ */
+export const saveReactionDetails = (
+  pubkey: string | undefined,
+  reactionDetails: Record<string, Record<string, ReactionMetadata>>,
+) => {
+  if (!pubkey) {
+    return;
+  }
+
+  const store = getStorage(pubkey);
+
+  store.reactionDetails = { ...reactionDetails };
+
+  setStorage(pubkey, store);
+};
+
+export const readReactionDetails = (
+  pubkey: string | undefined,
+): Record<string, Record<string, ReactionMetadata>> => {
+  if (!pubkey) {
+    return {};
+  }
+
+  const store = getStorage(pubkey);
+
+  return store.reactionDetails || {};
 };
 
 /**

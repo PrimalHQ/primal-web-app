@@ -121,6 +121,7 @@ export enum Kind  {
   MuteList = 10_000,
   RelayList = 10_002,
   Bookmarks = 10_003,
+  UserEmojiList = 10_030,
   Blossom = 10_063,
   TierList = 17_000,
   StreamMuteList = 10_555,
@@ -131,6 +132,7 @@ export enum Kind  {
 
   CategorizedPeople = 30_000,
   LongForm = 30_023,
+  EmojiSet = 30_030,
   Settings = 30_078,
   LiveEvent = 30_311,
 

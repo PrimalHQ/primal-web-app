@@ -1,10 +1,12 @@
-import { batch, Component, createEffect, Show } from 'solid-js';
+import { batch, Component, createEffect, createSignal, onCleanup, Show } from 'solid-js';
 import { MenuItem, PrimalArticle, ZapOption } from '../../../types/primal';
 import { sendArticleRepost } from '../../../lib/notes';
 
 import styles from './NoteFooter.module.scss';
 import { useToastContext } from '../../Toaster/Toaster';
 import { useIntl } from '@cookbook/solid-intl';
+import FullEmojiPicker from '../../FullEmojiPicker/FullEmojiPicker';
+import EmojiReactionPicker from '../../EmojiReactionPicker/EmojiReactionPicker';
 
 import { truncateNumber } from '../../../lib/notifications';
 import { canUserReceiveZaps, lastZapError, zapArticle } from '../../../lib/zap';
@@ -14,7 +16,7 @@ import zapMD from '../../../assets/lottie/zap_md_2.json';
 import { toast as t } from '../../../translations';
 import PrimalMenu from '../../PrimalMenu/PrimalMenu';
 import { hookForDev } from '../../../lib/devTools';
-import { getScreenCordinates } from '../../../utils';
+import { getScreenCordinates, isPhone } from '../../../utils';
 import ZapAnimation from '../../ZapAnimation/ZapAnimation';
 import { CustomZapInfo, useAppContext } from '../../../contexts/AppContext';
 import ArticleFooterActionButton from './ArticleFooterActionButton';
@@ -25,9 +27,11 @@ import { readSecFromStorage } from '../../../lib/localStore';
 import { useNavigate } from '@solidjs/router';
 import {
   accountStore,
-  addLike,
+  addReaction,
+  getUserReactionForNote,
   hasPublicKey,
   quoteNote,
+  removeReaction,
   setShowPin,
   showGetStarted,
   showMissingNWC,
@@ -59,8 +63,27 @@ const ArticleFooter: Component<{
   let quickZapDelay = 0;
   let footerDiv: HTMLDivElement | undefined;
   let repostMenu: HTMLDivElement | undefined;
+  let likeButtonRef: HTMLDivElement | undefined;
+
+  const [showEmojiPicker, setShowEmojiPicker] = createSignal(false);
+  const [showQuickPicker, setShowQuickPicker] = createSignal(false);
+
+  let longPressTimer: number | undefined;
+  let hoverOpenTimer: number | undefined;
+  let hoverCloseTimer: number | undefined;
+  let isLongPress = false;
+
+  onCleanup(() => {
+    if (longPressTimer) clearTimeout(longPressTimer);
+    if (hoverOpenTimer) clearTimeout(hoverOpenTimer);
+    if (hoverCloseTimer) clearTimeout(hoverCloseTimer);
+  });
 
   const size = () => props.size ?? 'normal';
+
+  const userReaction = () => props.state.liked ? getUserReactionForNote(props.note.id) : undefined;
+  const userReactionEmoji = () => userReaction()?.emoji;
+  const userReactionImageUrl = () => userReaction()?.imageUrl;
 
   const repostMenuItems: MenuItem[] = [
     {
@@ -156,28 +179,158 @@ const ArticleFooter: Component<{
     navigate(`/a/${props.note.noteId}`)
   };
 
-  const doLike = async (e: MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
+  let pointerDownOnLike = false;
 
-    if (props.state.liked) return;
-
+  const ensureCanReact = () => {
     if (!hasPublicKey()) {
       showGetStarted();
-      return;
+      return false;
     }
 
     if (!accountStore.sec || accountStore.sec.length === 0) {
       const sec = readSecFromStorage();
       if (sec) {
         setShowPin(sec);
-        return;
+        return false;
       }
     }
 
-    const success = await addLike(props.note, () => {
+    return true;
+  };
+
+  const handleLikeMouseEnter = () => {
+    if (isPhone() || props.state.liked || showEmojiPicker()) return;
+    if (hoverCloseTimer) {
+      clearTimeout(hoverCloseTimer);
+      hoverCloseTimer = undefined;
+    }
+    hoverOpenTimer = window.setTimeout(() => {
+      if (!props.state.liked && !showEmojiPicker()) {
+        setShowQuickPicker(true);
+      }
+    }, 220);
+  };
+
+  const handleLikeMouseLeave = () => {
+    cancelLongPress();
+    if (hoverOpenTimer) {
+      clearTimeout(hoverOpenTimer);
+      hoverOpenTimer = undefined;
+    }
+    hoverCloseTimer = window.setTimeout(() => {
+      setShowQuickPicker(false);
+    }, 180);
+  };
+
+  const cancelQuickPickerClose = () => {
+    if (hoverCloseTimer) {
+      clearTimeout(hoverCloseTimer);
+      hoverCloseTimer = undefined;
+    }
+  };
+
+  const handleRemoveReaction = async () => {
+    if (!ensureCanReact()) return;
+
+    const removed = await removeReaction(props.note, userReactionEmoji());
+    if (removed) {
       batch(() => {
-        props.updateState('likes', (l) => l - 1);
+        props.updateState('liked', () => false);
+        props.updateState('likes', (l) => Math.max(0, l - 1));
+      });
+    }
+  };
+
+  const startLongPress = (e: MouseEvent | TouchEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    pointerDownOnLike = true;
+
+    if (props.state.liked) {
+      return;
+    }
+
+    if (!ensureCanReact()) {
+      pointerDownOnLike = false;
+      return;
+    }
+
+    const oneClickEnabled = settings?.oneClickReactions || false;
+
+    if (!oneClickEnabled) {
+      pointerDownOnLike = false;
+      setShowQuickPicker(false);
+      setShowEmojiPicker(true);
+      return;
+    }
+
+    isLongPress = false;
+    longPressTimer = window.setTimeout(() => {
+      isLongPress = true;
+      setShowQuickPicker(false);
+      setShowEmojiPicker(true);
+    }, 400);
+  };
+
+  const endLongPress = async (e: MouseEvent | TouchEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (longPressTimer) {
+      clearTimeout(longPressTimer);
+      longPressTimer = undefined;
+    }
+
+    if (!pointerDownOnLike) {
+      isLongPress = false;
+      return;
+    }
+    pointerDownOnLike = false;
+
+    if (props.state.liked) {
+      await handleRemoveReaction();
+      isLongPress = false;
+      return;
+    }
+
+    const oneClickEnabled = settings?.oneClickReactions || false;
+
+    if (!oneClickEnabled) {
+      isLongPress = false;
+      return;
+    }
+
+    if (!isLongPress) {
+      setShowQuickPicker(false);
+      const defaultEmoji = settings?.defaultReactionEmoji || '❤️';
+      await handleEmojiSelect(defaultEmoji);
+    }
+
+    isLongPress = false;
+  };
+
+  const cancelLongPress = () => {
+    if (longPressTimer) {
+      clearTimeout(longPressTimer);
+      longPressTimer = undefined;
+    }
+    pointerDownOnLike = false;
+    isLongPress = false;
+  };
+
+  const handleEmojiSelect = async (
+    emoji: string,
+    customEmoji?: { shortcode: string; imageUrl: string },
+  ) => {
+    setShowQuickPicker(false);
+    setShowEmojiPicker(false);
+
+    if (props.state.liked || !ensureCanReact()) return;
+
+    const success = await addReaction(props.note, emoji, customEmoji, () => {
+      batch(() => {
+        props.updateState('likes', (l) => Math.max(0, l - 1));
         props.updateState('liked', () => false);
       });
     });
@@ -432,15 +585,31 @@ const ArticleFooter: Component<{
         large={props.large}
       />
 
-      <ArticleFooterActionButton
-        note={props.note}
-        onClick={doLike}
-        type="like"
-        highlighted={props.state.liked}
-        label={props.state.likes === 0 ? '' : truncateNumber(props.state.likes, 2)}
-        title={props.state.likes.toLocaleString()}
-        large={props.large}
-      />
+      <div
+        ref={likeButtonRef}
+        onMouseEnter={handleLikeMouseEnter}
+        onMouseLeave={handleLikeMouseLeave}
+      >
+        <ArticleFooterActionButton
+          note={props.note}
+          onClick={(e: MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          onMouseDown={startLongPress}
+          onMouseUp={endLongPress}
+          onTouchStart={startLongPress}
+          onTouchEnd={endLongPress}
+          onMouseLeave={cancelLongPress}
+          type="like"
+          highlighted={props.state.liked}
+          label={props.state.likes === 0 ? '' : truncateNumber(props.state.likes, 2)}
+          title={props.state.liked ? 'Click to remove reaction' : props.state.likes.toLocaleString()}
+          large={props.large}
+          reactionEmoji={userReactionEmoji()}
+          reactionImageUrl={userReactionImageUrl()}
+        />
+      </div>
 
       <button
         id={`btn_repost_${props.note.id}`}
@@ -475,6 +644,30 @@ const ArticleFooter: Component<{
           large={props.large}
         />
       </div>
+
+      <EmojiReactionPicker
+        isOpen={showQuickPicker()}
+        onClose={() => setShowQuickPicker(false)}
+        onEmojiSelect={(emoji: string) => handleEmojiSelect(emoji)}
+        onOpenFullPicker={() => {
+          setShowQuickPicker(false);
+          if (ensureCanReact()) {
+            setShowEmojiPicker(true);
+          }
+        }}
+        anchorEl={likeButtonRef}
+        defaultEmoji={settings?.defaultReactionEmoji || '❤️'}
+        onMouseEnter={cancelQuickPickerClose}
+        onMouseLeave={handleLikeMouseLeave}
+      />
+
+      <Show when={showEmojiPicker()}>
+        <FullEmojiPicker
+          onSelect={handleEmojiSelect}
+          onClose={() => setShowEmojiPicker(false)}
+          anchorRef={likeButtonRef}
+        />
+      </Show>
 
     </div>
   )

@@ -23,6 +23,7 @@ import { addrRegexG, imageRegexG, linebreakRegex, noteRegex, urlRegexG } from '.
 import { TranslatorProvider } from '../../contexts/TranslatorContext';
 import { accountStore } from '../../stores/accountStore';
 import { useNavigate } from '@solidjs/router';
+import NoteReactions from '../NoteReactions/NoteReactions';
 
 export type NoteReactionsState = {
   bookmarks?: number,
@@ -423,6 +424,12 @@ const Note: Component<NoteProps> = (props) => {
                 // doZap={() => app?.actions.openCustomZapModal(customZapInfo())}
               />
             </div>
+
+            <NoteReactions
+              note={props.note}
+              state={reactionsState}
+              updateState={updateReactionsState}
+            />
 
             <div
               class={styles.timePrimary}

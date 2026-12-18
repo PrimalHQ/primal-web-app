@@ -1,4 +1,4 @@
-import { batch, Component, createEffect, createSignal, Show } from 'solid-js';
+import { batch, Component, createEffect, createSignal, onCleanup, Show } from 'solid-js';
 import { MenuItem, PrimalNote, ZapOption } from '../../../types/primal';
 import { getMyRepostOfEvent, sendDeleteEvent, sendRepost } from '../../../lib/notes';
 
@@ -6,7 +6,7 @@ import styles from './NoteFooter.module.scss';
 import { useToastContext } from '../../Toaster/Toaster';
 import { useIntl } from '@cookbook/solid-intl';
 import FullEmojiPicker from '../../FullEmojiPicker/FullEmojiPicker';
-import { normalizeReactionEmoji } from '../../../lib/reactions';
+import EmojiReactionPicker from '../../EmojiReactionPicker/EmojiReactionPicker';
 
 import { truncateNumber } from '../../../lib/notifications';
 import { canUserReceiveZaps, lastZapError, zapNote } from '../../../lib/zap';
@@ -26,13 +26,13 @@ import BookmarkNote from '../../BookmarkNote/BookmarkNote';
 import { readSecFromStorage } from '../../../lib/localStore';
 import { useNavigate } from '@solidjs/router';
 import { Kind } from '../../../constants';
-import { APP_ID } from '../../../App';
 import {
   accountStore,
-  addLike,
   addReaction,
+  getUserReactionForNote,
   hasPublicKey,
   quoteNote,
+  removeReaction,
   setShowPin,
   showGetStarted,
   showMissingNWC,
@@ -69,26 +69,25 @@ const NoteFooter: Component<{
   let likeButtonRef: HTMLDivElement | undefined;
 
   const [showEmojiPicker, setShowEmojiPicker] = createSignal(false);
-  const [userReactionEmoji, setUserReactionEmoji] = createSignal<string | undefined>(undefined);
+  const [showQuickPicker, setShowQuickPicker] = createSignal(false);
 
-  // Long-press detection
+  // Long-press and hover timers
   let longPressTimer: number | undefined;
+  let hoverOpenTimer: number | undefined;
+  let hoverCloseTimer: number | undefined;
   let isLongPress = false;
+
+  onCleanup(() => {
+    if (longPressTimer) clearTimeout(longPressTimer);
+    if (hoverOpenTimer) clearTimeout(hoverOpenTimer);
+    if (hoverCloseTimer) clearTimeout(hoverCloseTimer);
+  });
 
   const size = () => props.size ?? 'normal';
 
-  // Initialize and watch for changes to user's reaction
-  createEffect(() => {
-    if (accountStore.reactions) {
-      const noteReactions = accountStore.reactions[props.note.post.id];
-      if (noteReactions && noteReactions.length > 0) {
-        const emoji = normalizeReactionEmoji(noteReactions[0]);
-        setUserReactionEmoji(emoji);
-      } else {
-        setUserReactionEmoji(undefined);
-      }
-    }
-  });
+  const userReaction = () => props.state.liked ? getUserReactionForNote(props.note.post.id) : undefined;
+  const userReactionEmoji = () => userReaction()?.emoji;
+  const userReactionImageUrl = () => userReaction()?.imageUrl;
 
   const repostItem = (): MenuItem => {
     return props.state.reposted ? {
@@ -244,29 +243,89 @@ const NoteFooter: Component<{
 
   };
 
-  const startLongPress = (e: MouseEvent | TouchEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
+  let pointerDownOnLike = false;
 
-    if (props.state.liked) return;
-
+  const ensureCanReact = () => {
     if (!hasPublicKey()) {
       showGetStarted();
-      return;
+      return false;
     }
 
     if (!accountStore.sec || accountStore.sec.length === 0) {
       const sec = readSecFromStorage();
       if (sec) {
         setShowPin(sec);
-        return;
+        return false;
       }
+    }
+
+    return true;
+  };
+
+  const handleLikeMouseEnter = () => {
+    if (isPhone() || props.state.liked || showEmojiPicker()) return;
+    if (hoverCloseTimer) {
+      clearTimeout(hoverCloseTimer);
+      hoverCloseTimer = undefined;
+    }
+    hoverOpenTimer = window.setTimeout(() => {
+      if (!props.state.liked && !showEmojiPicker()) {
+        setShowQuickPicker(true);
+      }
+    }, 220);
+  };
+
+  const handleLikeMouseLeave = () => {
+    cancelLongPress();
+    if (hoverOpenTimer) {
+      clearTimeout(hoverOpenTimer);
+      hoverOpenTimer = undefined;
+    }
+    hoverCloseTimer = window.setTimeout(() => {
+      setShowQuickPicker(false);
+    }, 180);
+  };
+
+  const cancelQuickPickerClose = () => {
+    if (hoverCloseTimer) {
+      clearTimeout(hoverCloseTimer);
+      hoverCloseTimer = undefined;
+    }
+  };
+
+  const handleRemoveReaction = async () => {
+    if (!ensureCanReact()) return;
+
+    const removed = await removeReaction(props.note, userReactionEmoji());
+    if (removed && props.updateState) {
+      batch(() => {
+        props.updateState && props.updateState('liked', () => false);
+        props.updateState && props.updateState('likes', (l) => Math.max(0, l - 1));
+      });
+    }
+  };
+
+  const startLongPress = (e: MouseEvent | TouchEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    pointerDownOnLike = true;
+
+    if (props.state.liked) {
+      return;
+    }
+
+    if (!ensureCanReact()) {
+      pointerDownOnLike = false;
+      return;
     }
 
     const oneClickEnabled = settings?.oneClickReactions || false;
 
-    // If one-click reactions are DISABLED (default), immediately open picker on click
+    // If one-click reactions are DISABLED (default), open full picker on click
     if (!oneClickEnabled) {
+      pointerDownOnLike = false;
+      setShowQuickPicker(false);
       setShowEmojiPicker(true);
       return;
     }
@@ -275,8 +334,9 @@ const NoteFooter: Component<{
     isLongPress = false;
     longPressTimer = window.setTimeout(() => {
       isLongPress = true;
+      setShowQuickPicker(false);
       setShowEmojiPicker(true);
-    }, 400); // 400ms for long press
+    }, 400);
   };
 
   const endLongPress = async (e: MouseEvent | TouchEvent) => {
@@ -288,9 +348,22 @@ const NoteFooter: Component<{
       longPressTimer = undefined;
     }
 
+    if (!pointerDownOnLike) {
+      isLongPress = false;
+      return;
+    }
+    pointerDownOnLike = false;
+
+    // Clicking an already-reacted button undoes the reaction (NIP-09)
+    if (props.state.liked) {
+      await handleRemoveReaction();
+      isLongPress = false;
+      return;
+    }
+
     const oneClickEnabled = settings?.oneClickReactions || false;
 
-    // If one-click reactions are DISABLED, do nothing (picker was already opened)
+    // If one-click reactions are DISABLED, picker was already opened
     if (!oneClickEnabled) {
       isLongPress = false;
       return;
@@ -298,20 +371,9 @@ const NoteFooter: Component<{
 
     // If one-click reactions are ENABLED and it wasn't a long press, send default emoji
     if (!isLongPress) {
+      setShowQuickPicker(false);
       const defaultEmoji = settings?.defaultReactionEmoji || '❤️';
-      const success = await addReaction(props.note, defaultEmoji, undefined, () => {
-        batch(() => {
-          props.updateState && props.updateState('likes', (l) => l - 1);
-          props.updateState && props.updateState('liked', () => false);
-        });
-      });
-
-      if (success && props.updateState) {
-        batch(() => {
-          props.updateState && props.updateState('liked', () => true);
-          props.updateState && props.updateState('likes', (likes) => likes + 1);
-        });
-      }
+      await handleEmojiSelect(defaultEmoji);
     }
 
     isLongPress = false;
@@ -322,13 +384,22 @@ const NoteFooter: Component<{
       clearTimeout(longPressTimer);
       longPressTimer = undefined;
     }
+    pointerDownOnLike = false;
     isLongPress = false;
   };
 
-  const handleEmojiSelect = async (emoji: string) => {
-    const success = await addReaction(props.note, emoji, undefined, () => {
+  const handleEmojiSelect = async (
+    emoji: string,
+    customEmoji?: { shortcode: string; imageUrl: string },
+  ) => {
+    setShowQuickPicker(false);
+    setShowEmojiPicker(false);
+
+    if (props.state.liked || !ensureCanReact()) return;
+
+    const success = await addReaction(props.note, emoji, customEmoji, () => {
       batch(() => {
-        props.updateState && props.updateState('likes', (l) => l - 1);
+        props.updateState && props.updateState('likes', (l) => Math.max(0, l - 1));
         props.updateState && props.updateState('liked', () => false);
       });
     });
@@ -339,8 +410,6 @@ const NoteFooter: Component<{
         props.updateState && props.updateState('liked', () => true);
       });
     }
-
-    setShowEmojiPicker(false);
   };
 
   const startZap = (e: MouseEvent | TouchEvent) => {
@@ -590,9 +659,17 @@ const NoteFooter: Component<{
         noteType={props.noteType}
       />
 
-      <div ref={likeButtonRef}>
+      <div
+        ref={likeButtonRef}
+        onMouseEnter={handleLikeMouseEnter}
+        onMouseLeave={handleLikeMouseLeave}
+      >
         <NoteFooterActionButton
           note={props.note}
+          onClick={(e: MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
           onMouseDown={startLongPress}
           onMouseUp={endLongPress}
           onTouchStart={startLongPress}
@@ -601,10 +678,11 @@ const NoteFooter: Component<{
           type="like"
           highlighted={props.state.liked}
           label={props.state.likes === 0 ? '' : truncateNumber(props.state.likes, 2)}
-          title={props.state.likes.toLocaleString()}
+          title={props.state.liked ? 'Click to remove reaction' : props.state.likes.toLocaleString()}
           large={props.large}
           noteType={props.noteType}
           reactionEmoji={userReactionEmoji()}
+          reactionImageUrl={userReactionImageUrl()}
         />
       </div>
 
@@ -643,6 +721,22 @@ const NoteFooter: Component<{
           right={true}
         />
       </div>
+
+      <EmojiReactionPicker
+        isOpen={showQuickPicker()}
+        onClose={() => setShowQuickPicker(false)}
+        onEmojiSelect={(emoji: string) => handleEmojiSelect(emoji)}
+        onOpenFullPicker={() => {
+          setShowQuickPicker(false);
+          if (ensureCanReact()) {
+            setShowEmojiPicker(true);
+          }
+        }}
+        anchorEl={likeButtonRef}
+        defaultEmoji={settings?.defaultReactionEmoji || '❤️'}
+        onMouseEnter={cancelQuickPickerClose}
+        onMouseLeave={handleLikeMouseLeave}
+      />
 
       <Show when={showEmojiPicker()}>
         <FullEmojiPicker

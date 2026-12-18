@@ -1,155 +1,228 @@
-import { Component, For, Show, createSignal, createEffect, onMount, onCleanup } from 'solid-js';
-import { ReactionSummary } from '../../lib/reactions';
-import { fetchReactionsForNote } from '../../lib/fetchReactions';
-import { accountStore } from '../../stores/accountStore';
-import { normalizeReactionEmoji } from '../../lib/reactions';
+import { batch, Component, For, Show, createSignal, createEffect, createMemo } from 'solid-js';
+import { SetStoreFunction } from 'solid-js/store';
+import { EmojiReaction, PrimalNote, ReactionSummary } from '../../types/primal';
+import {
+  aggregateReactions,
+  isValidEmojiUrl,
+  normalizeReactionEmoji,
+} from '../../lib/reactions';
+import { fetchEventReactionsFromCache } from '../../lib/notes';
 import { getCachedReactions, setCachedReactions } from '../../lib/reactionCache';
-import { relayInit, Relay } from '../../lib/nTools';
+import { readSecFromStorage } from '../../lib/localStore';
+import {
+  accountStore,
+  addReaction,
+  getUserReactionForNote,
+  hasPublicKey,
+  removeReaction,
+  setShowPin,
+  showGetStarted,
+  syncUserReactionFromEvent,
+} from '../../stores/accountStore';
+import { NoteReactionsState } from '../Note/Note';
 import styles from './NoteReactions.module.scss';
 import { hookForDev } from '../../lib/devTools';
 
 export type NoteReactionsProps = {
-  noteId: string;
+  note: PrimalNote;
+  state: NoteReactionsState;
+  updateState?: SetStoreFunction<NoteReactionsState>;
   compact?: boolean;
 };
 
 const NoteReactions: Component<NoteReactionsProps> = (props) => {
   const [reactionSummary, setReactionSummary] = createSignal<ReactionSummary | null>(null);
   const [isLoading, setIsLoading] = createSignal(true);
-  const [hasFetched, setHasFetched] = createSignal(false);
+  let lastFetchedId = '';
 
-  // Track connected relays for cleanup
-  let connectedRelays: Relay[] = [];
+  const noteId = () => props.note.post.id;
 
-  // On mount: check cache first for instant display
-  onMount(() => {
-    console.log('[NoteReactions] onMount', {
-      noteId: props.noteId,
-      pubkey: accountStore.publicKey,
-    });
-    const cached = getCachedReactions(props.noteId, accountStore.publicKey);
+  // Load cached reactions immediately, then refresh from Primal's cache
+  createEffect(() => {
+    const id = noteId();
+    const pubkey = accountStore.publicKey;
+    if (!id || id === lastFetchedId) return;
+    lastFetchedId = id;
+
+    const cached = getCachedReactions(id, pubkey);
     if (cached) {
-      console.log('[NoteReactions] Using cached reactions:', {
-        totalCount: cached.totalCount,
-        userReactions: cached.userReactions,
-      });
       setReactionSummary(cached);
       setIsLoading(false);
     }
+
+    fetchEventReactionsFromCache(id, 100)
+      .then((events) => {
+        if (noteId() !== id) return;
+
+        // Cross-device hydration: sync current user's kind 7 reaction into accountStore
+        if (pubkey) {
+          const myEvent = events.find(ev => ev.pubkey === pubkey);
+          if (myEvent) {
+            syncUserReactionFromEvent(id, myEvent);
+          }
+        }
+
+        const summary = aggregateReactions(events, pubkey);
+        setReactionSummary(summary);
+        setCachedReactions(id, summary, pubkey);
+      })
+      .finally(() => {
+        if (noteId() === id) {
+          setIsLoading(false);
+        }
+      });
   });
 
-  // Watch for when relays become available and fetch fresh reactions in background
-  createEffect(async () => {
-    if (hasFetched()) {
+  // Merge Primal cache summary with optimistic local user reaction state
+  const sortedReactions = createMemo<EmojiReaction[]>(() => {
+    const summary = reactionSummary();
+    const pubkey = accountStore.publicKey;
+    const localReaction = getUserReactionForNote(noteId());
+
+    const merged = new Map<string, EmojiReaction>();
+
+    if (summary) {
+      for (const [key, item] of summary.reactions.entries()) {
+        const users = [...item.users];
+        let count = item.count;
+        let userReacted = item.userReacted;
+
+        // If the user undid their reaction locally, reflect that immediately
+        if (pubkey && userReacted && (!localReaction || localReaction.emoji !== key)) {
+          if (!props.state.liked) {
+            userReacted = false;
+            count = Math.max(0, count - 1);
+          }
+        }
+
+        if (count > 0) {
+          merged.set(key, {
+            ...item,
+            users,
+            count,
+            userReacted,
+          });
+        }
+      }
+    }
+
+    // If the user reacted locally and cache hasn't reflected it yet, add/increment optimistically
+    if (localReaction && props.state.liked) {
+      const existing = merged.get(localReaction.emoji);
+      if (existing) {
+        if (!existing.userReacted) {
+          merged.set(localReaction.emoji, {
+            ...existing,
+            count: existing.count + 1,
+            userReacted: true,
+            imageUrl: existing.imageUrl || localReaction.imageUrl,
+            isCustom: existing.isCustom || !!localReaction.imageUrl,
+            shortcode: existing.shortcode || localReaction.shortcode,
+          });
+        }
+      } else {
+        const validUrl = isValidEmojiUrl(localReaction.imageUrl);
+        merged.set(localReaction.emoji, {
+          emoji: localReaction.emoji,
+          rawEmoji: localReaction.rawEmoji,
+          count: 1,
+          users: pubkey ? [pubkey] : [],
+          isCustom: !!validUrl,
+          imageUrl: validUrl,
+          shortcode: localReaction.shortcode,
+          userReacted: true,
+          userEventId: localReaction.eventId,
+        });
+      }
+    }
+
+    return Array.from(merged.values()).sort((a, b) => b.count - a.count);
+  });
+
+  const handleChipClick = async (e: MouseEvent, reaction: EmojiReaction) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (!hasPublicKey()) {
+      showGetStarted();
       return;
     }
 
-    // Popular relays that should have most reaction events
-    const FALLBACK_RELAY_URLS = [
-      'wss://relay.damus.io',
-      'wss://relay.nostr.band',
-      'wss://nos.lol',
-      'wss://relay.primal.net',
-      'wss://nostr.wine',
-    ];
-
-    const configuredRelayUrls = accountStore.activeRelays.length > 0
-      ? accountStore.activeRelays
-      : Object.keys(accountStore.relaySettings || {});
-
-    const relayUrlsToUse = configuredRelayUrls.length < 3
-      ? Array.from(new Set([...configuredRelayUrls, ...FALLBACK_RELAY_URLS]))
-      : configuredRelayUrls;
-
-    // Mark as fetched to prevent duplicate fetches
-    setHasFetched(true);
-
-    const relayPromises = relayUrlsToUse.map(async (url) => {
-      try {
-        const relay = relayInit(url);
-        await relay.connect();
-        console.log(`[NoteReactions] Connected to relay: ${url}`);
-        return relay;
-      } catch (error) {
-        console.error(`[NoteReactions] Failed to connect to ${url}:`, error);
-        return null;
+    if (!accountStore.sec || accountStore.sec.length === 0) {
+      const sec = readSecFromStorage();
+      if (sec) {
+        setShowPin(sec);
+        return;
       }
-    });
-
-    const relaysToUse = (await Promise.all(relayPromises)).filter(r => r !== null) as Relay[];
-    connectedRelays = relaysToUse;
-
-    console.log('[NoteReactions] Relay selection:', {
-      activeRelays: accountStore.activeRelays.length,
-      using: relaysToUse.length,
-      urls: relaysToUse.map(r => r.url),
-    });
-
-    try {
-      console.log('[NoteReactions] Fetching reactions from relays...', {
-        noteId: props.noteId,
-        pubkey: accountStore.publicKey,
-        relayCount: relaysToUse.length,
-      });
-      const summary = await fetchReactionsForNote(
-        props.noteId,
-        relaysToUse,
-        accountStore.publicKey
-      );
-
-      console.log('[NoteReactions] Fetched reactions:', {
-        totalCount: summary.totalCount,
-        userReactions: summary.userReactions,
-        reactions: Array.from(summary.reactions.entries()).map(([emoji, data]) => ({
-          emoji,
-          count: data.count,
-          userReacted: data.userReacted,
-        })),
-      });
-
-      // Update both state and cache
-      setReactionSummary(summary);
-      setCachedReactions(props.noteId, summary, accountStore.publicKey);
-    } catch (error) {
-      console.error('[NoteReactions] Failed to fetch reactions:', error);
-    } finally {
-      setIsLoading(false);
     }
-  });
 
-  // Cleanup connected relays on unmount
-  onCleanup(() => {
-    connectedRelays.forEach(relay => {
-      try {
-        relay.close();
-        console.log(`[NoteReactions] Disconnected relay: ${relay.url}`);
-      } catch (error) {
-        // Ignore cleanup errors
+    // Clicking your own reaction chip removes/undoes it (NIP-09)
+    if (reaction.userReacted) {
+      const removed = await removeReaction(props.note, reaction.emoji);
+      if (removed && props.updateState) {
+        batch(() => {
+          props.updateState && props.updateState('liked', () => false);
+          props.updateState && props.updateState('likes', (l) => Math.max(0, l - 1));
+        });
       }
-    });
-  });
+      return;
+    }
 
-  const sortedReactions = () => {
-    const summary = reactionSummary();
-    if (!summary) return [];
+    // If user hasn't reacted yet, react with this chip's emoji
+    if (props.state.liked) return;
 
-    // Convert Map to array and sort by count (descending)
-    return Array.from(summary.reactions.values())
-      .sort((a, b) => b.count - a.count);
+    const customMeta = (reaction.isCustom && reaction.shortcode && reaction.imageUrl)
+      ? { shortcode: reaction.shortcode, imageUrl: reaction.imageUrl }
+      : undefined;
+
+    const success = await addReaction(
+      props.note,
+      reaction.rawEmoji || reaction.emoji,
+      customMeta,
+      () => {
+        batch(() => {
+          props.updateState && props.updateState('likes', (l) => Math.max(0, l - 1));
+          props.updateState && props.updateState('liked', () => false);
+        });
+      },
+    );
+
+    if (success && props.updateState) {
+      batch(() => {
+        props.updateState && props.updateState('likes', (l) => l + 1);
+        props.updateState && props.updateState('liked', () => true);
+      });
+    }
   };
 
   return (
-    <Show when={!isLoading() && reactionSummary()?.totalCount > 0}>
+    <Show when={!isLoading() && sortedReactions().length > 0}>
       <div class={props.compact ? styles.reactionsCompact : styles.reactions}>
         <For each={sortedReactions()}>
           {(reaction) => (
-            <div
+            <button
+              type="button"
               class={`${styles.reactionItem} ${reaction.userReacted ? styles.userReacted : ''}`}
-              title={`${reaction.count} ${reaction.emoji === '+' ? 'like' : reaction.emoji}${reaction.count > 1 ? 's' : ''}`}
+              onClick={(e) => handleChipClick(e, reaction)}
+              title={
+                reaction.userReacted
+                  ? `Click to remove your ${normalizeReactionEmoji(reaction.emoji)} reaction`
+                  : `${reaction.count} ${normalizeReactionEmoji(reaction.emoji)}`
+              }
             >
-              <span class={styles.emoji}>{normalizeReactionEmoji(reaction.emoji)}</span>
+              <Show
+                when={reaction.isCustom && reaction.imageUrl}
+                fallback={<span class={styles.emoji}>{normalizeReactionEmoji(reaction.emoji)}</span>}
+              >
+                <img
+                  src={reaction.imageUrl}
+                  alt={reaction.emoji}
+                  class={styles.customEmoji}
+                  loading="lazy"
+                />
+              </Show>
               <span class={styles.count}>{reaction.count}</span>
-            </div>
+            </button>
           )}
         </For>
       </div>

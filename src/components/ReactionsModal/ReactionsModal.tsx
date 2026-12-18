@@ -1,7 +1,7 @@
 import { useIntl } from '@cookbook/solid-intl';
 import { Tabs } from '@kobalte/core/tabs';
 import { A, useNavigate } from '@solidjs/router';
-import { Component, createEffect, createSignal, For, Match, Show, Switch } from 'solid-js';
+import { Component, createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { APP_ID } from '../../App';
 import { Kind, urlRegexG } from '../../constants';
@@ -37,12 +37,19 @@ import Loader from '../Loader/Loader';
 import Note from '../Note/Note';
 import Paginator from '../Paginator/Paginator';
 import VerificationCheck from '../VerificationCheck/VerificationCheck';
-import { normalizeReactionEmoji } from '../../lib/reactions';
+import { parseReactionEvent } from '../../lib/reactions';
 
 import styles from './ReactionsModal.module.scss';
 import DOMPurify from 'dompurify';
-import { accountStore } from '../../stores/accountStore';
+import { accountStore, getUserReactionForNote, syncUserReactionFromEvent } from '../../stores/accountStore';
 
+type EmojiGroup = {
+  emoji: string;
+  count: number;
+  isCustom: boolean;
+  imageUrl?: string;
+  shortcode?: string;
+};
 
 const ReactionsModal: Component<{
   id?: string,
@@ -57,6 +64,7 @@ const ReactionsModal: Component<{
   const navigate = useNavigate();
 
   const [selectedTab, setSelectedTab] = createSignal('default');
+  const [selectedEmojiFilter, setSelectedEmojiFilter] = createSignal<string>('all');
 
   const [likeList, setLikeList] = createStore<any[]>([]);
   const [zapList, setZapList] = createStore<any[]>([]);
@@ -70,6 +78,37 @@ const ReactionsModal: Component<{
   let loadedZaps = 0;
   let loadedReposts = 0;
   let loadedQuotes = 0;
+
+  const emojiGroups = createMemo<EmojiGroup[]>(() => {
+    const map = new Map<string, EmojiGroup>();
+    for (const admirer of likeList) {
+      const emoji = admirer.emoji || '❤️';
+      const existing = map.get(emoji);
+      if (existing) {
+        existing.count++;
+        if (!existing.imageUrl && admirer.imageUrl) {
+          existing.imageUrl = admirer.imageUrl;
+          existing.isCustom = true;
+          existing.shortcode = admirer.shortcode;
+        }
+      } else {
+        map.set(emoji, {
+          emoji,
+          count: 1,
+          isCustom: !!admirer.isCustom && !!admirer.imageUrl,
+          imageUrl: admirer.imageUrl,
+          shortcode: admirer.shortcode,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.count - a.count);
+  });
+
+  const filteredLikeList = createMemo(() => {
+    const filter = selectedEmojiFilter();
+    if (filter === 'all') return likeList;
+    return likeList.filter(admirer => (admirer.emoji || '❤️') === filter);
+  });
 
   createEffect(() => {
     const count = quoteCount();
@@ -135,6 +174,7 @@ const ReactionsModal: Component<{
       setZapList(() => []);
       setRepostList(() => []);
       setSelectedTab(() => 'default');
+      setSelectedEmojiFilter('all');
       setQuotesList(() => []);
       setQuoteCount(() => 0);
 
@@ -146,17 +186,13 @@ const ReactionsModal: Component<{
   });
 
   const getLikes = (offset = 0) => {
-    console.log('[ReactionsModal] getLikes called with noteId:', props.noteId);
+    if (!props.noteId) return;
 
-    if (!props.noteId) {
-      console.log('[ReactionsModal] ❌ No noteId provided, returning early');
-      return;
-    }
-
-    const subId = `nr_l_${props.noteId}_${APP_ID}`;
+    const currentNoteId = props.noteId;
+    const subId = `nr_l_${currentNoteId}_${offset}_${APP_ID}`;
 
     const usersMap: Record<string, any> = {};
-    const reactionsMap: Record<string, string> = {}; // pubkey -> emoji
+    const reactionsMap: Record<string, { emoji: string; isCustom: boolean; imageUrl?: string; shortcode?: string; eventId?: string }> = {};
 
     const unsub = subsTo(subId, {
       onEvent: (_, content) => {
@@ -173,50 +209,59 @@ const ReactionsModal: Component<{
           usersMap[content.pubkey] = user;
         }
 
-        // FIXED: Primal's cache DOES return kind 7 events - extract emoji from content
         if (content?.kind === Kind.Reaction) {
-          const emoji = normalizeReactionEmoji(content.content || '+');
-          reactionsMap[content.pubkey] = emoji;
+          const parsed = parseReactionEvent(content);
+          reactionsMap[content.pubkey] = {
+            emoji: parsed.emoji,
+            isCustom: parsed.isCustom,
+            imageUrl: parsed.imageUrl,
+            shortcode: parsed.shortcode,
+            eventId: parsed.eventId,
+          };
+
+          // Hydrate current user's reaction across devices
+          if (accountStore.publicKey && content.pubkey === accountStore.publicKey) {
+            syncUserReactionFromEvent(currentNoteId, content);
+          }
         }
       },
       onEose: () => {
-        // Combine users with their reaction emojis from cache
-        const usersWithEmojis = Object.keys(usersMap).map(pubkey => ({
-          ...usersMap[pubkey],
-          emoji: reactionsMap[pubkey] || '❤️',
-        }));
+        const usersWithEmojis = Object.keys(usersMap).map(pubkey => {
+          const meta = reactionsMap[pubkey];
+          return {
+            ...usersMap[pubkey],
+            emoji: meta?.emoji || '❤️',
+            isCustom: !!meta?.isCustom && !!meta?.imageUrl,
+            imageUrl: meta?.imageUrl,
+            shortcode: meta?.shortcode,
+          };
+        });
 
-        console.log('[ReactionsModal] Users from cache:', usersWithEmojis.length);
-        console.log('[ReactionsModal] Reactions map:', reactionsMap);
-
-        // SUPPLEMENT: Add current user's reaction from localStorage if not in cache yet
-        if (accountStore.publicKey && accountStore.reactions) {
-          const noteReactions = accountStore.reactions[props.noteId || ''];
-          console.log('[ReactionsModal] Current user reactions from localStorage:', noteReactions);
-
-          if (noteReactions && noteReactions.length > 0) {
+        // Supplement with current user's optimistic local reaction if cache hasn't indexed it yet
+        if (offset === 0 && accountStore.publicKey && accountStore.activeUser) {
+          const localReaction = getUserReactionForNote(currentNoteId);
+          if (localReaction) {
             const currentUserInList = usersWithEmojis.find(u => u.pubkey === accountStore.publicKey);
-            console.log('[ReactionsModal] Current user in cache?', !!currentUserInList);
-
-            if (!currentUserInList && accountStore.activeUser) {
-              // User reacted but not in cache yet - add from localStorage
-              const userEmoji = normalizeReactionEmoji(noteReactions[0]);
-              console.log('[ReactionsModal] ✅ Adding current user from localStorage with emoji:', userEmoji);
-
+            if (!currentUserInList) {
               usersWithEmojis.unshift({
                 ...accountStore.activeUser,
                 pubkey: accountStore.publicKey,
                 npub: hexToNpub(accountStore.publicKey),
-                emoji: userEmoji,
+                emoji: localReaction.emoji,
+                isCustom: !!localReaction.imageUrl,
+                imageUrl: localReaction.imageUrl,
+                shortcode: localReaction.shortcode,
                 created_at: Date.now() / 1000,
               });
-            } else if (currentUserInList) {
-              console.log('[ReactionsModal] Current user emoji in cache:', currentUserInList.emoji);
             }
           }
         }
 
-        setLikeList((likes) => [ ...likes, ...usersWithEmojis ]);
+        setLikeList((likes) => {
+          const existingPubkeys = new Set(likes.map(l => l.pubkey));
+          const uniqueNew = usersWithEmojis.filter(u => !existingPubkeys.has(u.pubkey));
+          return [...likes, ...uniqueNew];
+        });
         loadedLikes = likeList.length;
         setIsFetching(() => false);
         unsub();
@@ -224,8 +269,7 @@ const ReactionsModal: Component<{
     });
 
     setIsFetching(() => true);
-    // Use Primal's cache (standard architecture)
-    getEventReactions(props.noteId, Kind.Reaction, subId, offset);
+    getEventReactions(currentNoteId, Kind.Reaction, subId, offset, 50);
   };
 
   const getZaps = (offset = 0) => {
@@ -503,8 +547,44 @@ const ReactionsModal: Component<{
             </Tabs.List>
 
             <Tabs.Content class={styles.tabContent} value={'likes'}>
+              <Show when={emojiGroups().length > 0}>
+                <div class={styles.emojiFilterBar}>
+                  <button
+                    type="button"
+                    class={`${styles.emojiFilterChip} ${selectedEmojiFilter() === 'all' ? styles.activeFilter : ''}`}
+                    onClick={() => setSelectedEmojiFilter('all')}
+                  >
+                    <span>All</span>
+                    <span class={styles.filterCount}>{likeList.length}</span>
+                  </button>
+                  <For each={emojiGroups()}>
+                    {(group) => (
+                      <button
+                        type="button"
+                        class={`${styles.emojiFilterChip} ${selectedEmojiFilter() === group.emoji ? styles.activeFilter : ''}`}
+                        onClick={() => setSelectedEmojiFilter(group.emoji)}
+                        title={`${group.emoji} (${group.count})`}
+                      >
+                        <Show
+                          when={group.isCustom && group.imageUrl}
+                          fallback={<span class={styles.filterEmoji}>{group.emoji}</span>}
+                        >
+                          <img
+                            src={group.imageUrl}
+                            alt={group.emoji}
+                            class={styles.customReactionEmoji}
+                            loading="lazy"
+                          />
+                        </Show>
+                        <span class={styles.filterCount}>{group.count}</span>
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </Show>
+
               <For
-                each={likeList}
+                each={filteredLikeList()}
                 fallback={
                   <Show when={!isFetching()}>
                     <Show
@@ -522,7 +602,19 @@ const ReactionsModal: Component<{
                     class={styles.likeItem}
                     onClick={props.onClose}
                   >
-                    <div class={styles.reactionEmoji}>{admirer.emoji}</div>
+                    <div class={styles.reactionEmoji}>
+                      <Show
+                        when={admirer.isCustom && admirer.imageUrl}
+                        fallback={admirer.emoji}
+                      >
+                        <img
+                          src={admirer.imageUrl}
+                          alt={admirer.emoji}
+                          class={styles.customReactionEmoji}
+                          loading="lazy"
+                        />
+                      </Show>
+                    </div>
                     <Avatar
                       user={admirer}
                       src={admirer.picture}
@@ -538,12 +630,12 @@ const ReactionsModal: Component<{
                 }
               </For>
 
-              <Show when={likeList.length < props.stats.likes}>
+              <Show when={selectedEmojiFilter() === 'all' && likeList.length < props.stats.likes}>
                 <Paginator
                   loadNextPage={() => {
                     const len = likeList.length;
                     if (len === 0) return;
-                    getLikes(len+1);
+                    getLikes(len);
                   }}
                   isSmall={true}
                 />

@@ -187,6 +187,18 @@
         height: 22px;
       }
     }
+
+    .customReactionEmoji {
+      width: 16px;
+      height: 16px;
+      object-fit: contain;
+      display: block;
+
+      &.large {
+        width: 22px;
+        height: 22px;
+      }
+    }
   }
 
   .replyType {
