@@ -1,0 +1,90 @@
+.quickBarWrapper {
+  position: fixed;
+  z-index: 1001;
+  padding: 6px 0;
+  animation: quickBarPop 0.14s ease-out;
+}
+
+@keyframes quickBarPop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--background-input);
+  border: 1px solid var(--devider);
+  border-radius: 999px;
+  padding: 4px 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+
+.emojiButton {
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  margin: 0;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.14s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  &:hover {
+    background: var(--subtile-devider);
+    transform: scale(1.22);
+  }
+
+  &:active {
+    transform: scale(0.95);
+  }
+}
+
+.divider {
+  width: 1px;
+  height: 20px;
+  background: var(--devider);
+  margin: 0 3px;
+}
+
+.moreButton {
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  &:hover {
+    background: var(--subtile-devider);
+    color: var(--text-primary);
+    transform: scale(1.1);
+  }
+
+  &:active {
+    transform: scale(0.95);
+  }
+}

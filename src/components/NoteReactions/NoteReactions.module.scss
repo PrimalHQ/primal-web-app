@@ -1,0 +1,66 @@
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 6px 0;
+}
+
+.reactionsCompact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.reactionItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--background-input);
+  border: 1px solid var(--subtile-devider);
+  border-radius: 999px;
+  padding: 4px 10px;
+  margin: 0;
+  font-size: 14px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--subtile-devider);
+    border-color: var(--accent);
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
+
+  &.userReacted {
+    background: color-mix(in srgb, var(--accent) 18%, var(--background-input));
+    border-color: var(--accent);
+
+    .count {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+  }
+}
+
+.emoji {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.customEmoji {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.count {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  line-height: 1;
+}

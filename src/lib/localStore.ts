@@ -1,7 +1,7 @@
 import { emptyPoll, PollState } from "../components/NewNote/NewPoll";
 import { TopicStat } from "../megaFeeds";
 import { convertToUser, userName } from "../stores/profile";
-import { EmojiOption, MembershipStatus, NostrRelays, NostrRelaySignedEvent, NostrStats, PrimalArticleFeed, PrimalDVM, PrimalFeed, PrimalUser, SelectionOption, SenderMessageCount, UserRelation, UserStats } from "../types/primal";
+import { EmojiOption, MembershipStatus, NostrRelays, NostrRelaySignedEvent, NostrStats, PrimalArticleFeed, PrimalDVM, PrimalFeed, PrimalUser, ReactionMetadata, SelectionOption, SenderMessageCount, UserRelation, UserStats } from "../types/primal";
 import { LegendCustomizationConfig } from "./premium";
 import { StreamingData } from "./streaming";
 
@@ -15,7 +15,9 @@ export type LocalStore = {
   streamMutedPrivate: string,
   streamMutedSince: number,
   relaySettings: NostrRelays,
-  likes: string[],
+  likes: string[], // Deprecated: Use reactions instead (kept for migration)
+  reactions: Record<string, string[]>, // noteId -> emoji[] mapping
+  reactionDetails?: Record<string, Record<string, ReactionMetadata>>, // noteId -> emoji -> metadata (eventId, NIP-30 imageUrl)
   feeds: PrimalFeed[];
   homeFeeds: PrimalArticleFeed[],
   readsFeeds: PrimalArticleFeed[],
@@ -88,6 +90,8 @@ export const emptyStorage: LocalStore = {
   streamMutedSince: 0,
   relaySettings: {},
   likes: [],
+  reactions: {},
+  reactionDetails: {},
   feeds: [],
   homeFeeds: [],
   readsFeeds: [],
@@ -300,6 +304,75 @@ export const saveLikes = (pubkey: string | undefined, likes: string[]) => {
   store.likes = [ ...likes ];
 
   setStorage(pubkey, store);
+};
+
+/**
+ * Save emoji reactions to local storage
+ * Format: { noteId: ['❤️', '🔥', ...], ... }
+ */
+export const saveReactions = (pubkey: string | undefined, reactions: Record<string, string[]>) => {
+  if (!pubkey) {
+    return;
+  }
+
+  const store = getStorage(pubkey);
+
+  store.reactions = { ...reactions };
+
+  setStorage(pubkey, store);
+};
+
+/**
+ * Save reaction metadata (event IDs for NIP-09 undo, NIP-30 image URLs) to local storage.
+ */
+export const saveReactionDetails = (
+  pubkey: string | undefined,
+  reactionDetails: Record<string, Record<string, ReactionMetadata>>,
+) => {
+  if (!pubkey) {
+    return;
+  }
+
+  const store = getStorage(pubkey);
+
+  store.reactionDetails = { ...reactionDetails };
+
+  setStorage(pubkey, store);
+};
+
+export const readReactionDetails = (
+  pubkey: string | undefined,
+): Record<string, Record<string, ReactionMetadata>> => {
+  if (!pubkey) {
+    return {};
+  }
+
+  const store = getStorage(pubkey);
+
+  return store.reactionDetails || {};
+};
+
+/**
+ * Migrate old likes format to new reactions format
+ * Converts likes: ['noteId1', 'noteId2'] to reactions: { 'noteId1': ['+'], 'noteId2': ['+'] }
+ */
+export const migrateLikesToReactions = (pubkey: string): Record<string, string[]> => {
+  const store = getStorage(pubkey);
+  const reactions: Record<string, string[]> = {};
+
+  // If reactions already exist, use them
+  if (store.reactions && Object.keys(store.reactions).length > 0) {
+    return store.reactions;
+  }
+
+  // Otherwise, migrate from old likes format
+  if (store.likes && store.likes.length > 0) {
+    for (const noteId of store.likes) {
+      reactions[noteId] = ['+'];  // Old likes become '+' reactions
+    }
+  }
+
+  return reactions;
 };
 
 export const saveFeeds = (pubkey: string | undefined, feeds: PrimalFeed[]) => {

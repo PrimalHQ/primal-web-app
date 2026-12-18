@@ -29,6 +29,8 @@ import { NostrEventContent,
   NostrBlossom,
   NostrRelaySignedEvent,
   NostrRelayEvent,
+  CustomEmojiMetadata,
+  ReactionMetadata,
 } from "../types/primal";
 
 import {
@@ -49,6 +51,10 @@ import {
   readBookmarks,
   saveRelaySettings,
   saveLikes,
+  saveReactions,
+  saveReactionDetails,
+  readReactionDetails,
+  migrateLikesToReactions,
   saveFollowing,
   getStorage,
   saveMuteList,
@@ -69,8 +75,16 @@ import {
   readPrimalProxySettings,
 } from "../lib/localStore";
 
+import { invalidateCache } from "../lib/reactionCache";
+import { isValidEmojiUrl, normalizeReactionEmoji, parseReactionEvent, ReactionEventLike } from "../lib/reactions";
+
 import {
   sendLike,
+  sendReaction,
+  sendDeleteEvent,
+  getMyReactionOfEvent,
+  fetchUserCustomEmojis,
+  fetchUserRecentReactions,
   sendContacts,
   triggerImportEvents,
   sendMuteList,
@@ -139,7 +153,10 @@ export type LoginType = (typeof LOGIN_TYPES)[number];
 
 export type AccountStore = {
   loginType: LoginType,
-  likes: string[],
+  likes: string[], // Deprecated: Use reactions instead (kept for backward compatibility)
+  reactions: Record<string, string[]>, // noteId -> emoji[] mapping
+  reactionDetails: Record<string, Record<string, ReactionMetadata>>, // noteId -> emoji -> metadata
+  customEmojis: CustomEmojiMetadata[], // User's NIP-30 custom emojis (kind 10030 & 30030)
   defaultRelays: string[],
   activeRelays: string[],
   // relayPool: SimplePool,
@@ -208,6 +225,9 @@ let membershipSocket: WebSocket | undefined;
 export const initAccountStore: AccountStore = {
   loginType: 'none',
   likes: [],
+  reactions: {},
+  reactionDetails: {},
+  customEmojis: [],
   defaultRelays: [],
   activeRelays: [],
   relaySettings: {},
@@ -742,6 +762,9 @@ export const initAccountStore: AccountStore = {
     clearSec();
     setPublicKey(undefined);
     updateAccountStore('eventQueue', () => []);
+    updateAccountStore('reactions', () => ({}));
+    updateAccountStore('reactionDetails', () => ({}));
+    updateAccountStore('customEmojis', () => []);
 
     localStorage.removeItem('bunkerUrl');
     localStorage.removeItem('clientConnectionUrl');
@@ -978,6 +1001,271 @@ export const initAccountStore: AccountStore = {
     }
 
     return success;
+  };
+
+  /**
+   * Look up the current user's reaction (emoji + optional NIP-30 metadata + event ID) for a note.
+   */
+  export const getUserReactionForNote = (noteId: string | undefined) => {
+    if (!noteId) return undefined;
+
+    const noteReactions = accountStore.reactions[noteId];
+    if (!noteReactions || noteReactions.length === 0) return undefined;
+
+    const rawEmoji = noteReactions[0];
+    const emoji = normalizeReactionEmoji(rawEmoji);
+    const detailsForNote = accountStore.reactionDetails[noteId];
+    const details = detailsForNote?.[emoji] || detailsForNote?.[rawEmoji];
+    const imageUrl = isValidEmojiUrl(details?.imageUrl);
+
+    return {
+      emoji,
+      rawEmoji: details?.rawEmoji || rawEmoji,
+      imageUrl,
+      shortcode: details?.shortcode,
+      eventId: details?.eventId,
+    };
+  };
+
+  /**
+   * Hydrate the current user's reaction state from a kind 7 event (from Primal cache or relays).
+   */
+  export const syncUserReactionFromEvent = (noteId: string, event: ReactionEventLike) => {
+    const pubkey = accountStore.publicKey;
+    if (!pubkey || !noteId || event.pubkey !== pubkey) return;
+
+    const parsed = parseReactionEvent(event);
+    const existing = accountStore.reactions[noteId] || [];
+    const existingDetails = accountStore.reactionDetails[noteId]?.[parsed.emoji];
+
+    const hasEmoji = existing.some(e => normalizeReactionEmoji(e) === parsed.emoji);
+    const needsDetailsUpdate =
+      (parsed.eventId && existingDetails?.eventId !== parsed.eventId) ||
+      (parsed.imageUrl && existingDetails?.imageUrl !== parsed.imageUrl) ||
+      (parsed.shortcode && existingDetails?.shortcode !== parsed.shortcode);
+
+    if (!hasEmoji) {
+      updateAccountStore('reactions', noteId, () => [parsed.emoji]);
+      saveReactions(pubkey, unwrap(accountStore.reactions));
+    }
+
+    if (needsDetailsUpdate || !existingDetails) {
+      const nextDetails: ReactionMetadata = {
+        ...existingDetails,
+        eventId: parsed.eventId || existingDetails?.eventId,
+        imageUrl: parsed.imageUrl || existingDetails?.imageUrl,
+        shortcode: parsed.shortcode || existingDetails?.shortcode,
+        rawEmoji: parsed.rawEmoji || existingDetails?.rawEmoji,
+      };
+      updateAccountStore('reactionDetails', noteId, (prev) => ({
+        ...(prev || {}),
+        [parsed.emoji]: nextDetails,
+      }));
+      saveReactionDetails(pubkey, unwrap(accountStore.reactionDetails));
+    }
+  };
+
+  /**
+   * Sync the user's recent kind 7 reactions across devices on login.
+   */
+  export const syncUserReactionsOnLogin = async (pubkey: string, relayUrls?: string[]) => {
+    if (!pubkey || pubkey !== accountStore.publicKey) return;
+
+    const events = await fetchUserRecentReactions(pubkey, relayUrls, 150);
+    if (!events.length || pubkey !== accountStore.publicKey) return;
+
+    let changedReactions = false;
+    let changedDetails = false;
+
+    for (const ev of events) {
+      const eTags = (ev.tags || []).filter(t => t[0] === 'e' && t[1]);
+      const targetTag = eTags[eTags.length - 1];
+      const noteId = targetTag?.[1];
+      if (!noteId) continue;
+
+      const parsed = parseReactionEvent(ev);
+      const existing = accountStore.reactions[noteId] || [];
+      const hasEmoji = existing.some(e => normalizeReactionEmoji(e) === parsed.emoji);
+      const existingDetails = accountStore.reactionDetails[noteId]?.[parsed.emoji];
+
+      if (!hasEmoji) {
+        updateAccountStore('reactions', noteId, () => [parsed.emoji]);
+        changedReactions = true;
+      }
+
+      if (!existingDetails || (parsed.eventId && existingDetails.eventId !== parsed.eventId) || (parsed.imageUrl && !existingDetails.imageUrl)) {
+        updateAccountStore('reactionDetails', noteId, (prev) => ({
+          ...(prev || {}),
+          [parsed.emoji]: {
+            ...existingDetails,
+            eventId: parsed.eventId || existingDetails?.eventId,
+            imageUrl: parsed.imageUrl || existingDetails?.imageUrl,
+            shortcode: parsed.shortcode || existingDetails?.shortcode,
+            rawEmoji: parsed.rawEmoji || existingDetails?.rawEmoji,
+          },
+        }));
+        changedDetails = true;
+      }
+    }
+
+    if (changedReactions) {
+      saveReactions(pubkey, unwrap(accountStore.reactions));
+    }
+    if (changedDetails) {
+      saveReactionDetails(pubkey, unwrap(accountStore.reactionDetails));
+    }
+  };
+
+  /**
+   * Load the user's NIP-30 custom emoji sets (kind 10030 & kind 30030) on login.
+   */
+  export const loadUserCustomEmojis = async (pubkey: string, relayUrls?: string[]) => {
+    if (!pubkey || pubkey !== accountStore.publicKey) return;
+
+    const emojis = await fetchUserCustomEmojis(pubkey, relayUrls);
+    if (pubkey !== accountStore.publicKey) return;
+
+    updateAccountStore('customEmojis', () => emojis);
+  };
+
+  /**
+   * Add an emoji reaction to a note or article (NIP-25/NIP-30).
+   */
+  export const addReaction = async (
+    note: PrimalNote | PrimalArticle | PrimalDVM,
+    emoji: string,
+    customEmoji?: { shortcode: string; imageUrl: string },
+    onRevert?: () => void,
+  ) => {
+    const noteReactions = accountStore.reactions[note.id] || [];
+
+    // Only allow one reaction per note at a time
+    if (noteReactions.length > 0) {
+      return false;
+    }
+
+    const validatedUrl = customEmoji ? isValidEmojiUrl(customEmoji.imageUrl) : undefined;
+    const displayEmoji = (customEmoji && validatedUrl)
+      ? `:${customEmoji.shortcode}:`
+      : normalizeReactionEmoji(emoji);
+
+    const revert = () => {
+      updateAccountStore('reactions', note.id, (reacts) =>
+        (reacts || []).filter(e => normalizeReactionEmoji(e) !== displayEmoji)
+      );
+      updateAccountStore('reactionDetails', note.id, (prev) => {
+        if (!prev) return prev;
+        const copy = { ...prev };
+        delete copy[displayEmoji];
+        return copy;
+      });
+      saveReactions(accountStore.publicKey, unwrap(accountStore.reactions));
+      saveReactionDetails(accountStore.publicKey, unwrap(accountStore.reactionDetails));
+      onRevert && onRevert();
+    };
+
+    const { success } = await sendReaction(
+      note,
+      emoji,
+      customEmoji && validatedUrl ? { shortcode: customEmoji.shortcode, imageUrl: validatedUrl } : undefined,
+      {
+        success: (signedEvent) => {
+          if (!signedEvent?.id) return;
+          updateAccountStore('reactionDetails', note.id, (prev) => ({
+            ...(prev || {}),
+            [displayEmoji]: {
+              ...(prev?.[displayEmoji] || {}),
+              eventId: signedEvent.id,
+              imageUrl: validatedUrl,
+              shortcode: customEmoji && validatedUrl ? customEmoji.shortcode : undefined,
+              rawEmoji: signedEvent.content || emoji,
+            },
+          }));
+          saveReactionDetails(accountStore.publicKey, unwrap(accountStore.reactionDetails));
+        },
+      },
+      { onAbort: revert },
+    );
+
+    if (success) {
+      updateAccountStore('reactions', note.id, () => [displayEmoji]);
+      updateAccountStore('reactionDetails', note.id, (prev) => ({
+        ...(prev || {}),
+        [displayEmoji]: {
+          ...(prev?.[displayEmoji] || {}),
+          imageUrl: validatedUrl,
+          shortcode: customEmoji && validatedUrl ? customEmoji.shortcode : undefined,
+          rawEmoji: (customEmoji && validatedUrl) ? `:${customEmoji.shortcode}:` : emoji,
+        },
+      }));
+      saveReactions(accountStore.publicKey, unwrap(accountStore.reactions));
+      saveReactionDetails(accountStore.publicKey, unwrap(accountStore.reactionDetails));
+
+      // Invalidate cache to force fresh fetch on next view
+      invalidateCache(note.id, accountStore.publicKey);
+    }
+
+    return success;
+  };
+
+  /**
+   * Remove/undo the current user's emoji reaction from a note or article via NIP-09 (kind 5).
+   */
+  export const removeReaction = async (
+    note: PrimalNote | PrimalArticle | PrimalDVM,
+    emoji?: string,
+  ) => {
+    const pubkey = accountStore.publicKey;
+    if (!pubkey) return false;
+
+    const noteReactions = accountStore.reactions[note.id] || [];
+    const targetEmoji = emoji
+      ? normalizeReactionEmoji(emoji)
+      : (noteReactions[0] ? normalizeReactionEmoji(noteReactions[0]) : undefined);
+
+    const detailsForNote = accountStore.reactionDetails[note.id];
+    let eventId = targetEmoji
+      ? (detailsForNote?.[targetEmoji]?.eventId || detailsForNote?.[noteReactions[0] || '']?.eventId)
+      : undefined;
+
+    // Fallback: look up the user's kind 7 reaction event ID from Primal cache
+    // (covers reactions sent from other devices or prior sessions).
+    if (!eventId) {
+      const remote = await getMyReactionOfEvent(note.id, pubkey);
+      if (remote?.eventId) {
+        eventId = remote.eventId;
+      }
+    }
+
+    // Remove from local store & storage immediately for responsive UX
+    updateAccountStore('reactions', note.id, (reacts) => {
+      if (!reacts) return [];
+      if (!targetEmoji) return [];
+      return reacts.filter(e => normalizeReactionEmoji(e) !== targetEmoji);
+    });
+
+    if (targetEmoji && detailsForNote) {
+      updateAccountStore('reactionDetails', note.id, (prev) => {
+        if (!prev) return prev;
+        const copy = { ...prev };
+        delete copy[targetEmoji];
+        if (noteReactions[0] && copy[noteReactions[0]]) {
+          delete copy[noteReactions[0]];
+        }
+        return copy;
+      });
+    }
+
+    saveReactions(pubkey, unwrap(accountStore.reactions));
+    saveReactionDetails(pubkey, unwrap(accountStore.reactionDetails));
+    invalidateCache(note.id, pubkey);
+
+    // Publish NIP-09 deletion (kind 5) when we have the reaction event ID
+    if (eventId) {
+      await sendDeleteEvent(pubkey, eventId, Kind.Reaction);
+    }
+
+    return true;
   };
 
   export const addRelay = (url: string) => {
@@ -2263,6 +2551,12 @@ export const initAccountStore: AccountStore = {
     updateAccountStore('bookmarks', () => [...bks]);
     fetchBookmarks();
 
+    // Migrate likes to reactions format on login
+    const migratedReactions = migrateLikesToReactions(pubkey);
+    updateAccountStore('reactions', () => migratedReactions);
+    saveReactions(pubkey, migratedReactions);
+    updateAccountStore('reactionDetails', () => readReactionDetails(pubkey));
+
 // ===========================================
     const useProxy = readPrimalProxySettings(pubkey);
     updateAccountStore('proxyThroughPrimal', useProxy);
@@ -2279,6 +2573,11 @@ export const initAccountStore: AccountStore = {
     connectToRelays(relaySettings);
 
     updateRelays();
+
+    // Sync user's recent kind 7 reactions across devices and load NIP-30 custom emoji sets
+    const userRelays = Object.keys(relaySettings);
+    syncUserReactionsOnLogin(pubkey, userRelays);
+    loadUserCustomEmojis(pubkey, userRelays);
 
 // ===============================================
 
@@ -2414,6 +2713,9 @@ export const initAccountStore: AccountStore = {
   export const loginGuest = () => {
     setPublicKey(undefined);
     updateAccountStore('activeUser', () => undefined);
+    updateAccountStore('reactions', () => ({}));
+    updateAccountStore('reactionDetails', () => ({}));
+    updateAccountStore('customEmojis', () => []);
     updateAccountStore('loginType', () => 'guest');
     updateAccountStore('isKeyLookupDone', () => true);
   };

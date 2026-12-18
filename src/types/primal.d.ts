@@ -16,6 +16,38 @@ export type TopZap = {
   eventId: string,
 }
 
+// NIP-25 and NIP-30: Emoji Reactions
+export type CustomEmojiMetadata = {
+  shortcode: string;
+  imageUrl: string;
+  category?: string;
+};
+
+export type ReactionMetadata = {
+  eventId?: string;
+  imageUrl?: string;
+  shortcode?: string;
+  rawEmoji?: string;
+};
+
+export type EmojiReaction = {
+  emoji: string;           // Normalized unicode emoji or :shortcode:
+  rawEmoji: string;        // Raw Nostr reaction content
+  count: number;
+  users: string[];         // pubkeys who reacted
+  isCustom: boolean;
+  imageUrl?: string;       // Validated http(s) URL for NIP-30 custom emojis
+  shortcode?: string;      // Shortcode without colons for NIP-30 custom emojis
+  userReacted: boolean;    // Current user has used this reaction
+  userEventId?: string;    // Current user's kind 7 event ID for NIP-09 deletion
+};
+
+export type ReactionSummary = {
+  reactions: Map<string, EmojiReaction>;
+  totalCount: number;
+  userReactions: string[]; // Emojis the current user has used
+};
+
 export type NostrNoteContent = {
   kind: number,
   content: string,
@@ -637,7 +669,8 @@ export type NostrNotice = [
 
 export type NoteActions = {
   event_id: string,
-  liked: boolean,
+  liked: boolean, // Deprecated: Use reactions instead (kept for backward compatibility)
+  reactions: string[], // Array of emoji reactions the user has made
   replied: boolean,
   reposted: boolean,
   zapped: boolean,

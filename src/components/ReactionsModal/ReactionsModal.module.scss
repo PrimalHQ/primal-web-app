@@ -80,6 +80,61 @@
     }
   }
 
+  .emojiFilterBar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 4px 10px 14px 10px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--subtile-devider);
+  }
+
+  .emojiFilterChip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    margin: 0;
+    border-radius: 999px;
+    border: 1px solid var(--subtile-devider);
+    background: var(--background-site);
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+
+    &:hover {
+      border-color: var(--accent);
+      color: var(--text-primary);
+    }
+
+    &.activeFilter {
+      background: color-mix(in srgb, var(--accent) 18%, var(--background-site));
+      border-color: var(--accent);
+      color: var(--text-primary);
+    }
+  }
+
+  .filterEmoji {
+    font-size: 15px;
+    line-height: 1;
+  }
+
+  .filterCount {
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .customReactionEmoji {
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+    display: inline-block;
+    vertical-align: middle;
+  }
+
 }
 
 .likeItem {
@@ -95,6 +150,24 @@
   &:hover {
     background-color: var(--subtile-devider);
     text-decoration: none;
+  }
+
+  .reactionEmoji {
+    font-size: 20px;
+    line-height: 1;
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .customReactionEmoji {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+    display: block;
   }
 
   .likeIcon {

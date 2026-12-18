@@ -1,9 +1,9 @@
-import { Relay } from "../lib/nTools";
+import { Relay, SimplePool } from "../lib/nTools";
 import { createStore, unwrap } from "solid-js/store";
 import LinkPreview from "../components/LinkPreview/LinkPreview";
 import { addrRegex, appleMusicRegex, MAX_EMBED_TOKEN_LENGTH, emojiRegex, hashtagRegex, interpunctionRegex, Kind, linebreakRegex, lnRegex, lnUnifiedRegex, mixCloudRegex, nostrNestsRegex, noteRegexLocal, profileRegex, rumbleRegex, soundCloudRegex, spotifyRegex, tagMentionRegex, tidalEmbedRegex, twitchRegex, urlRegex, urlRegexG, wavlakeRegex, youtubeRegex, zapStreamEmbedRegex } from "../constants";
 import { sendMessage, subsTo } from "../sockets";
-import { EventCoordinate, MediaSize, MegaFeedPage, NostrNoteContent, NostrRelays, NostrRelaySignedEvent, PrimalArticle, PrimalDVM, PrimalNote, PrimalPollChoice, PrimalUser, PrimalUserPoll, SendNoteResult } from "../types/primal";
+import { CustomEmojiMetadata, EventCoordinate, MediaSize, MegaFeedPage, NostrEventContent, NostrNoteContent, NostrRelays, NostrRelaySignedEvent, PrimalArticle, PrimalDVM, PrimalNote, PrimalPollChoice, PrimalUser, PrimalUserPoll, SendNoteResult } from "../types/primal";
 import { decodeIdentifier, hexToNpub, npubToHex } from "./keys";
 import { logError, logWarning } from "./logger";
 import { getMediaUrl as getMediaUrlDefault } from "./media";
@@ -13,9 +13,10 @@ import { APP_ID, relayWorker } from "../App";
 import { accountStore, dequeEvent, enqueEvent, updateAccountStore } from "../stores/accountStore";
 import { DecodedNaddr } from "nostr-tools/lib/types/nip19";
 import { emptyMegaFeedPage, emptyMegaFeedResults, FeedPaging, MegaFeedResults, pageResolve, updateFeedPage } from "../megaFeeds";
-import { parseBolt11 } from "../utils";
-import { isOnHost } from "./url";
+import { parseBolt11, uuidv4 } from "../utils";
+import { isOnHost, safeUrl } from "./url";
 import { emptyUser } from "../stores/profile";
+import { extractEmojiSetCoordinates, parseCustomEmojisFromEvent, parseReactionEvent } from "./reactions";
 
 const getLikesStorageKey = () => {
   const key = localStorage.getItem('pubkey') || 'anon';
@@ -348,25 +349,61 @@ export const sendContentReport = async (noteId: string, pubkey: string, reason: 
 
 }
 
-export const sendLike = async (note: PrimalNote | PrimalArticle | PrimalDVM, opts?: SendEventOpts) => {
+/**
+ * Send an emoji reaction to a note (NIP-25 and NIP-30)
+ * @param note - The note to react to
+ * @param emoji - The emoji to react with (or '+' for like)
+ * @param customEmoji - Optional custom emoji metadata (NIP-30)
+ * @param callbacks - Optional sendEvent success/fail callbacks (receives signed event with id)
+ * @param opts - Optional sendEvent options (e.g. onAbort)
+ */
+export const sendReaction = async (
+  note: PrimalNote | PrimalArticle | PrimalDVM,
+  emoji: string,
+  customEmoji?: { shortcode: string; imageUrl: string },
+  callbacks?: { success?: (event?: NostrRelaySignedEvent) => void; fail?: (event?: NostrRelaySignedEvent) => void },
+  opts?: SendEventOpts,
+) => {
+  const noteKind = ('msg' in note && note.msg?.kind)
+    ? note.msg.kind
+    : ('coordinate' in note ? Kind.LongForm : Kind.Text);
+
+  const validatedImageUrl = customEmoji ? safeUrl(customEmoji.imageUrl) : undefined;
+  const content = (customEmoji && validatedImageUrl)
+    ? `:${customEmoji.shortcode}:`
+    : emoji;
+
+  const tags: string[][] = [
+    ['e', note.id],
+    ['p', note.pubkey],
+    ['k', String(noteKind)],
+  ];
+
+  // NIP-30: Custom emoji support (strictly http/https URLs only)
+  if (customEmoji && validatedImageUrl) {
+    tags.push(['emoji', customEmoji.shortcode, validatedImageUrl]);
+  }
+
+  if ('coordinate' in note && note.coordinate) {
+    tags.push(['a', note.coordinate]);
+  }
+
   const event = {
-    content: '+',
+    content,
     kind: Kind.Reaction,
-    tags: [
-      ['e', note.id],
-      ['p', note.pubkey],
-    ],
+    tags,
     created_at: Math.floor((new Date()).getTime() / 1000),
   };
 
-  // @ts-ignore
-  if (note.coordinate) {
-    // @ts-ignore
-    event.tags.push(['a', note.coordinate]);
-  }
+  return await sendEvent(event, callbacks, opts);
+};
 
-  return await sendEvent(event, undefined, opts);
-
+/**
+ * Legacy function for backward compatibility
+ * @deprecated Use sendReaction instead
+ */
+export const sendLike = async (note: PrimalNote | PrimalArticle | PrimalDVM, opts?: SendEventOpts) => {
+  return sendReaction(note, '+', undefined, undefined, opts);
 }
 
 export const sendRepost = async (note: PrimalNote, opts?: SendEventOpts) => {
@@ -1090,7 +1127,7 @@ export const getZapPollVotes = (pollId: string, option: string, subId: string, p
   });
 }
 
-export const getEventReactions = (eventId: string, kind: number, subid: string, offset = 0) => {
+export const getEventReactions = (eventId: string, kind: number, subid: string, offset = 0, limit = 20) => {
   let event_id: string | undefined = eventId;
   let pubkey: string | undefined;
   let identifier: string | undefined;
@@ -1109,7 +1146,7 @@ export const getEventReactions = (eventId: string, kind: number, subid: string, 
 
   let payload = {
     kind,
-    limit: 20,
+    limit,
     offset,
   };
 
@@ -1302,3 +1339,268 @@ export const getMyRepostOfEvent = (event_id: string, pubkey: string | undefined)
     ]));
   })
 };
+
+const DEFAULT_SYNC_RELAYS = [
+  'wss://relay.primal.net',
+  'wss://relay.damus.io',
+  'wss://nos.lol',
+];
+
+/**
+ * Fetch kind 7 reaction events for a note/article from Primal's cache.
+ */
+export const fetchEventReactionsFromCache = (
+  eventId: string,
+  limit = 100,
+): Promise<NostrEventContent[]> => {
+  return new Promise<NostrEventContent[]>((resolve) => {
+    if (!eventId) {
+      resolve([]);
+      return;
+    }
+
+    const subId = `note_reactions_${eventId.slice(0, 12)}_${uuidv4().slice(0, 8)}_${APP_ID}`;
+    const events: NostrEventContent[] = [];
+    const seenIds = new Set<string>();
+    let settled = false;
+
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      unsub();
+      resolve(events);
+    };
+
+    const unsub = subsTo(subId, {
+      onEvent: (_, content) => {
+        if (content?.kind === Kind.Reaction) {
+          const id = content.id || `${content.pubkey}:${content.content}`;
+          if (!seenIds.has(id)) {
+            seenIds.add(id);
+            events.push(content);
+          }
+        }
+      },
+      onEose: finish,
+      onNotice: finish,
+    });
+
+    const timeout = setTimeout(finish, 6_000);
+    getEventReactions(eventId, Kind.Reaction, subId, 0, limit);
+  });
+};
+
+/**
+ * Look up the current user's kind 7 reaction event ID for a note/article (for NIP-09 undo).
+ */
+export const getMyReactionOfEvent = async (
+  eventId: string,
+  pubkey: string | undefined,
+): Promise<{ eventId: string; emoji: string; imageUrl?: string; shortcode?: string } | undefined> => {
+  if (!eventId || !pubkey) return undefined;
+
+  const events = await fetchEventReactionsFromCache(eventId, 100);
+  const myEvents = events
+    .filter(e => e.pubkey === pubkey && e.id)
+    .sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+
+  const latest = myEvents[0];
+  if (!latest || !latest.id) return undefined;
+
+  const parsed = parseReactionEvent(latest);
+  return {
+    eventId: latest.id,
+    emoji: parsed.emoji,
+    imageUrl: parsed.imageUrl,
+    shortcode: parsed.shortcode,
+  };
+};
+
+/**
+ * Fetch user's NIP-30 custom emoji list (kind 10030) and referenced emoji sets (kind 30030).
+ * Uses Primal cache first, falling back to user relays if cache has no kind 10030/30030 events.
+ */
+export const fetchUserCustomEmojis = async (
+  pubkey: string | undefined,
+  relayUrls?: string[],
+): Promise<CustomEmojiMetadata[]> => {
+  if (!pubkey) return [];
+
+  const dedupe = (items: CustomEmojiMetadata[]): CustomEmojiMetadata[] => {
+    const map = new Map<string, CustomEmojiMetadata>();
+    for (const item of items) {
+      if (!map.has(item.shortcode)) {
+        map.set(item.shortcode, item);
+      }
+    }
+    return Array.from(map.values());
+  };
+
+  // Step 1: Query kind 10030 from Primal cache
+  const listEvent = await new Promise<NostrEventContent | undefined>((resolve) => {
+    const subId = `emoji_list_${uuidv4().slice(0, 8)}_${APP_ID}`;
+    let found: NostrEventContent | undefined;
+    let settled = false;
+
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      unsub();
+      resolve(found);
+    };
+
+    const unsub = subsTo(subId, {
+      onEvent: (_, content) => {
+        if (content?.kind === Kind.UserEmojiList) {
+          if (!found || (content.created_at || 0) > (found.created_at || 0)) {
+            found = content;
+          }
+        }
+      },
+      onEose: finish,
+      onNotice: finish,
+    });
+
+    const timeout = setTimeout(finish, 4_000);
+    getReplacableEvent(pubkey, Kind.UserEmojiList, subId);
+  });
+
+  let userEmojiEvent: { tags?: string[][] } | undefined = listEvent;
+  const emojis: CustomEmojiMetadata[] = [];
+
+  if (userEmojiEvent) {
+    emojis.push(...parseCustomEmojisFromEvent(userEmojiEvent, 'My Emojis'));
+    const coords = extractEmojiSetCoordinates(userEmojiEvent);
+
+    if (coords.length > 0) {
+      const setEvents = await new Promise<NostrEventContent[]>((resolve) => {
+        const subId = `emoji_sets_${uuidv4().slice(0, 8)}_${APP_ID}`;
+        const sets: NostrEventContent[] = [];
+        let settled = false;
+
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          unsub();
+          resolve(sets);
+        };
+
+        const unsub = subsTo(subId, {
+          onEvent: (_, content) => {
+            if (content?.kind === Kind.EmojiSet) {
+              sets.push(content);
+            }
+          },
+          onEose: finish,
+          onNotice: finish,
+        });
+
+        const timeout = setTimeout(finish, 4_000);
+        getParametrizedEvents(coords, subId);
+      });
+
+      for (const setEvent of setEvents) {
+        emojis.push(...parseCustomEmojisFromEvent(setEvent));
+      }
+    }
+  }
+
+  if (emojis.length > 0) {
+    return dedupe(emojis);
+  }
+
+  // Step 2: Fallback to user's relays via a short-lived SimplePool
+  const relays = (relayUrls && relayUrls.length > 0)
+    ? Array.from(new Set([...relayUrls.slice(0, 5), 'wss://relay.primal.net']))
+    : DEFAULT_SYNC_RELAYS;
+
+  const pool = new SimplePool();
+  try {
+    const relayListEvent = userEmojiEvent || await pool.get(
+      relays,
+      { authors: [pubkey], kinds: [Kind.UserEmojiList] },
+      { maxWait: 3_500 },
+    ) || undefined;
+
+    if (!relayListEvent) return [];
+
+    emojis.push(...parseCustomEmojisFromEvent(relayListEvent, 'My Emojis'));
+    const coords = extractEmojiSetCoordinates(relayListEvent);
+
+    if (coords.length > 0) {
+      const authors = Array.from(new Set(coords.map(c => c.pubkey)));
+      const dTags = Array.from(new Set(coords.map(c => c.identifier)));
+      const setEvents = await pool.querySync(
+        relays,
+        { kinds: [Kind.EmojiSet], authors, '#d': dTags },
+        { maxWait: 3_500 },
+      );
+
+      for (const setEvent of setEvents) {
+        emojis.push(...parseCustomEmojisFromEvent(setEvent));
+      }
+    }
+  } catch (e) {
+    logWarning('Failed to fetch NIP-30 custom emoji sets: ', e);
+  } finally {
+    pool.destroy();
+  }
+
+  return dedupe(emojis);
+};
+
+/**
+ * Fetch the logged-in user's recent kind 7 reactions (filtering out NIP-09 deleted ones)
+ * for cross-device reaction synchronization.
+ */
+export const fetchUserRecentReactions = async (
+  pubkey: string | undefined,
+  relayUrls?: string[],
+  limit = 150,
+): Promise<NostrEventContent[]> => {
+  if (!pubkey) return [];
+
+  const relays = (relayUrls && relayUrls.length > 0)
+    ? Array.from(new Set([...relayUrls.slice(0, 5), 'wss://relay.primal.net']))
+    : DEFAULT_SYNC_RELAYS;
+
+  const pool = new SimplePool();
+  try {
+    const [reactionEvents, deletionEvents] = await Promise.all([
+      pool.querySync(
+        relays,
+        { authors: [pubkey], kinds: [Kind.Reaction], limit },
+        { maxWait: 4_000 },
+      ),
+      pool.querySync(
+        relays,
+        { authors: [pubkey], kinds: [Kind.EventDeletion], '#k': [String(Kind.Reaction)], limit: 100 },
+        { maxWait: 4_000 },
+      ),
+    ]);
+
+    const deletedIds = new Set<string>();
+    for (const del of deletionEvents) {
+      for (const tag of del.tags || []) {
+        if (tag[0] === 'e' && tag[1]) {
+          deletedIds.add(tag[1]);
+        }
+      }
+    }
+
+    const activeReactions = reactionEvents
+      .filter(ev => ev.id && !deletedIds.has(ev.id))
+      .sort((a, b) => (a.created_at || 0) - (b.created_at || 0));
+
+    return activeReactions as unknown as NostrEventContent[];
+  } catch (e) {
+    logWarning('Failed to sync recent user reactions: ', e);
+    return [];
+  } finally {
+    pool.destroy();
+  }
+};
+
