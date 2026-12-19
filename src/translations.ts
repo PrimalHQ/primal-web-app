@@ -1087,6 +1087,23 @@ export const navBar = {
   },
 };
 
+export const noteTranslation = {
+  target: { id: 'noteTranslation.target', defaultMessage: 'Translate posts into' },
+  browserDefault: { id: 'noteTranslation.browserDefault', defaultMessage: 'Default' },
+  translate: { id: 'noteTranslation.translate', defaultMessage: 'Translate post' },
+  original: { id: 'noteTranslation.original', defaultMessage: 'Show original' },
+  source: { id: 'noteTranslation.source', defaultMessage: 'Translate from' },
+  auto: { id: 'noteTranslation.auto', defaultMessage: 'Detect language' },
+  busy: { id: 'noteTranslation.busy', defaultMessage: 'Translating on this device…' },
+  choose: { id: 'noteTranslation.choose', defaultMessage: 'Choose the language of the post.' },
+  same: { id: 'noteTranslation.same', defaultMessage: 'Already in your language. Change the source if needed.' },
+  download: { id: 'noteTranslation.download', defaultMessage: 'Download language model' },
+  unsupported: { id: 'noteTranslation.unsupported', defaultMessage: 'This browser cannot translate that language pair.' },
+  error: { id: 'noteTranslation.error', defaultMessage: 'Translation failed. Try again or choose a language.' },
+  retry: { id: 'noteTranslation.retry', defaultMessage: 'Retry' },
+  cancel: { id: 'noteTranslation.cancel', defaultMessage: 'Cancel' },
+};
+
 export const note = {
   newPreview: {
     id: 'note.newPreview',

@@ -109,6 +109,25 @@ The caching service and the upload server urls can be configured with the follow
 - `PRIMAL_CACHE_URL` (caching service websocket url)
 - `PRIMAL_UPLOAD_URL` (upload server websocket url)
 
+### Translating posts
+
+In browsers with the [Translator API](https://developer.chrome.com/docs/ai/translator-api),
+choose a target in **Settings → Appearance → Translate posts into**. It defaults to the
+browser language. Use **Translate post** in the feed or a thread, then **Translate from**
+to correct a wrong guess on a short post. **Show original** restores the original text.
+
+Translation uses the browser's local models. A language pack may require a separate
+download. Only visible text is translated. Links, mentions and media stay in place.
+The target preference is stored locally and up to 100 translated text fragments are
+cached in memory. No translation service credentials or new environment variables
+are required.
+
+Run the model-independent checks with Node 22.14+:
+
+```sh
+node --experimental-strip-types --test tests/noteTranslation.test.mjs
+```
+
 ### Development
 
 This code is still very much a work-in-progress. Expect major changes of the structure and logic to be happening somewhat frequently.
