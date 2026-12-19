@@ -180,6 +180,7 @@ export const groupGalleryImages = (noteHolder: HTMLDivElement | undefined) => {
 
 const ParsedNote: Component<{
   note: PrimalNote,
+  textDirection?: 'auto' | 'rtl',
   id?: string,
   ignoreMedia?: boolean,
   ignoreLinebreaks?: boolean,
@@ -2133,7 +2134,7 @@ const ParsedNote: Component<{
   });
 
   return (
-    <div ref={thisNote} id={id()} class={`${styles.parsedNote} ${props.veryShort ? styles.shortNote : ''}`} >
+    <div ref={thisNote} id={id()} dir={props.textDirection} class={`${styles.parsedNote} ${props.veryShort ? styles.shortNote : ''}`} >
       <For each={content}>
         {(item, index) => renderContent(item, index(), content.length)}
       </For>
