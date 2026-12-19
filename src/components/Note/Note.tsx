@@ -408,12 +408,13 @@ const Note: Component<NoteProps> = (props) => {
           <div class={styles.content}>
 
             <NoteTranslation note={props.note} primary={true}>
-              {(note, translated) => (
+              {(note, translated, direction) => (
                 <div class={`${styles.message} ${bigMessageFont() ? styles.bigFont : ''}`}>
                   <ParsedNote
                     note={note}
                     width={Math.min(598, window.innerWidth)}
                     margins={isPhone() ? 42 : 1}
+                    textDirection={direction}
                     noPreviews={translated}
                   />
                 </div>
@@ -551,7 +552,7 @@ const Note: Component<NoteProps> = (props) => {
           <NoteReplyToHeader note={props.note} defaultParentAuthor={props.defaultParentAuthor} />
 
           <NoteTranslation note={props.note}>
-            {(note, translated) => (
+            {(note, translated, direction) => (
               <div
                 class={`${styles.message} ${bigMessageFont() ? styles.bigFont : ''}`}
                 onClick={() => navToThread(props.note)}
@@ -561,6 +562,7 @@ const Note: Component<NoteProps> = (props) => {
                   shorten={props.shorten}
                   width={window.innerWidth}
                   margins={45}
+                  textDirection={direction}
                   noPreviews={translated}
                 />
               </div>
@@ -635,7 +637,7 @@ const Note: Component<NoteProps> = (props) => {
               <NoteReplyToHeader note={props.note} defaultParentAuthor={props.defaultParentAuthor} />
 
               <NoteTranslation note={props.note}>
-                {(note, translated) => (
+                {(note, translated, direction) => (
                   <div
                     class={styles.message}
                     onClick={(e) => {
@@ -652,6 +654,7 @@ const Note: Component<NoteProps> = (props) => {
                       width={Math.min(510, window.innerWidth - 72)}
                       margins={1}
                       footerSize="short"
+                      textDirection={direction}
                       noPreviews={translated}
                     />
                   </div>
@@ -765,7 +768,7 @@ const Note: Component<NoteProps> = (props) => {
               <NoteReplyToHeader note={props.note} defaultParentAuthor={props.defaultParentAuthor} />
 
               <NoteTranslation note={props.note}>
-                {(note, translated) => (
+                {(note, translated, direction) => (
                   <div class={styles.message}>
                     <ParsedNote
                       note={note}
@@ -773,6 +776,7 @@ const Note: Component<NoteProps> = (props) => {
                       width={Math.min(508, window.innerWidth - 72)}
                       margins={58}
                       footerSize="short"
+                      textDirection={direction}
                       noPreviews={translated}
                     />
                   </div>
