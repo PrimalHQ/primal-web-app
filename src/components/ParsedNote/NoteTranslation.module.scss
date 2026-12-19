@@ -1,0 +1,46 @@
+.controls, .preference, .controls label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+
+  select, button {
+    margin: 0;
+    width: auto;
+    min-height: 32px;
+    padding: 2px 0;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    color: var(--accent-links);
+    font: inherit;
+    cursor: pointer;
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 1px;
+    }
+  }
+
+  select {
+    appearance: auto;
+    max-width: 100%;
+    padding-inline-end: 4px;
+    option { color: CanvasText; background: Canvas; }
+  }
+}
+
+.controls {
+  margin-top: 4px;
+
+  button:hover { text-decoration: underline; }
+  span:empty { display: none; }
+}
+
+.preference {
+  margin-top: 16px;
+  select { flex-shrink: 0; }
+}

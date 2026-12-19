@@ -50,6 +50,7 @@ import {
 } from '../../types/primal';
 
 import styles from './ParsedNote.module.scss';
+import { NoteTranslation, type Translation } from './NoteTranslation';
 import { nip19, generatePrivateKey } from '../../lib/nTools';
 import LinkPreview from '../LinkPreview/LinkPreview';
 import MentionedUserLink from '../Note/MentionedUserLink/MentionedUserLink';
@@ -182,6 +183,7 @@ const ParsedNote: Component<{
   note: PrimalNote,
   id?: string,
   ignoreMedia?: boolean,
+  allowTranslation?: boolean,
   ignoreLinebreaks?: boolean,
   noLinks?: 'links' | 'text',
   noPreviews?: boolean,
@@ -274,6 +276,7 @@ const ParsedNote: Component<{
   };
 
   const [content, setContent] = createStore<NoteContent[]>([]);
+  const [translation, setTranslation] = createSignal<Translation>();
 
   const updateContent = (contentArray: NoteContent[], type: string, token: string, meta?: Record<string, any>) => {
     const len = contentArray.length;
@@ -702,7 +705,7 @@ const ParsedNote: Component<{
     return <For each={lineBreaks}>{_ => <br/>}</For>
   };
 
-  const renderText = (item: NoteContent) => {
+  const renderText = (item: NoteContent, index: number) => {
     let tokens = [];
 
     for (let i=0;i<item.tokens.length;i++) {
@@ -717,7 +720,11 @@ const ParsedNote: Component<{
 
     const text = tokens.join(' ').replaceAll('&lt;', '<').replaceAll('&gt;', '>');
 
-    return <>{text}</>;
+    return (
+      <Show when={translation()?.lines.get(index)} fallback={text}>
+        {line => <bdi lang={translation()?.target}>{text.replace(/\S[\s\S]*\S|\S/, () => line())}</bdi>}
+      </Show>
+    );
   };
 
   const renderImage = (item: NoteContent, index?: number) => {
@@ -2141,6 +2148,12 @@ const ParsedNote: Component<{
         <span class={styles.more}>
           ... <span class="linkish">{intl.formatMessage(actions.seeMore)}</span>
         </span>
+      </Show>
+      <Show when={props.allowTranslation && props.note.post.kind === Kind.Text &&
+        'Translator' in window && content.some(part =>
+          part.type === 'text' && part.tokens.some(token => /\p{L}/u.test(token))
+        )}>
+        <NoteTranslation content={content} onChange={value => setTranslation(value)} />
       </Show>
     </div>
   );

@@ -1,6 +1,7 @@
 import { Component } from 'solid-js';
 import styles from './Settings.module.scss';
 
+import { TranslationPreference } from '../../components/ParsedNote/NoteTranslation';
 import ThemeChooser from '../../components/ThemeChooser/ThemeChooser';
 import { useIntl } from '@cookbook/solid-intl';
 import { settings as t } from '../../translations';
@@ -30,6 +31,7 @@ const Appearance: Component = () => {
         </div>
 
         <ThemeChooser />
+        {'Translator' in window && <TranslationPreference />}
 
         <div>
           <CheckBox

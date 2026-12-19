@@ -408,6 +408,7 @@ const Note: Component<NoteProps> = (props) => {
 
             <div class={`${styles.message} ${bigMessageFont() ? styles.bigFont : ''}`}>
               <ParsedNote
+                allowTranslation
                 note={props.note}
                 width={Math.min(598, window.innerWidth)}
                 margins={isPhone() ? 42 : 1}
@@ -550,6 +551,7 @@ const Note: Component<NoteProps> = (props) => {
             onClick={() => navToThread(props.note)}
           >
             <ParsedNote
+              allowTranslation
               note={props.note}
               shorten={props.shorten}
               width={window.innerWidth}
@@ -636,6 +638,7 @@ const Note: Component<NoteProps> = (props) => {
                 }}
               >
                 <ParsedNote
+                  allowTranslation
                   note={props.note}
                   shorten={props.shorten}
                   width={Math.min(510, window.innerWidth - 72)}
