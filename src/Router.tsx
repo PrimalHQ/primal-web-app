@@ -56,12 +56,16 @@ const Menu = lazy(() => import('./pages/Settings/Menu'));
 const BlossomSettings = lazy(() => import('./pages/Settings/Blossom'));
 // const Landing = lazy(() => import('./pages/Landing'));
 const AppDownloadQr = lazy(() => import('./pages/appDownloadQr'));
+const NewsRedirect = lazy(() => import('./pages/NewsRedirect'));
 const EventQueuePage = lazy(() => import('./pages/EventQueue'));
 
-const Terms = lazy(() => import('./pages/Terms'));
-const Privacy = lazy(() => import('./pages/Privacy'));
+const MiniSiteLayout = lazy(() => import('./pages/About/MiniSiteLayout'));
+const About = lazy(() => import('./pages/About/About'));
+const Terms = lazy(() => import('./pages/About/Terms'));
+const Privacy = lazy(() => import('./pages/About/Privacy'));
 const Support = lazy(() => import('./pages/Support'));
 const Csae = lazy(() => import('./pages/Csae'));
+const OAuthAuthenticate = lazy(() => import('./pages/OAuth/OAuthAuthenticate'));
 
 const Feeds = lazy(() => import('./pages/FeedsTest'));
 const Feed = lazy(() => import('./pages/FeedQueryTest'));
@@ -131,9 +135,14 @@ const AppRouter: Component = () => {
   return (
       <Router>
         <Route path="/app-download-qr" component={AppDownloadQr} />
-        <Route path="/terms" component={Terms} />
+        <Route path="/news/:id" component={NewsRedirect} />
+        <Route path="/" component={MiniSiteLayout}>
+          <Route path="/about" component={About} />
+          <Route path="/terms" component={Terms} />
+          <Route path="/privacy" component={Privacy} />
+        </Route>
         <Route path="/csae-policy" component={Csae} />
-        <Route path="/privacy" component={Privacy} />
+        <Route path="/oauth/authenticate" component={OAuthAuthenticate} />
         <Route path="/support" component={Support} />
         <Route path="/" component={Layout} >
           <Route path="/" component={() => <Navigate href="/home" />} />

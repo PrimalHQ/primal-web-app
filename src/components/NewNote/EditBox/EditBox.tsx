@@ -1,3 +1,4 @@
+import { isHexId } from '../../../lib/url';
 import { useIntl } from "@cookbook/solid-intl";
 import { useLocation } from "@solidjs/router";
 import { nip19 } from "../../../lib/nTools";
@@ -1001,6 +1002,7 @@ const EditBox: Component<{
         pollState.pollKind,
         tags,
         createdAt,
+        props.replyToNote !== undefined,
       );
 
       if (success && note) {
@@ -1236,9 +1238,13 @@ const EditBox: Component<{
 
       setIsPostingInProgress(true);
 
+      // Don't wait for the cache import to confirm: the note is already published
+      // on EVENT_SENT, and reply surfaces now render it locally (see buildPostedNote),
+      // so gating success feedback on the import EOSE only risks a hang with no upside.
       const { success, reasons, note } = await sendNote(
         messageToSend,
         tags,
+        false,
       );
 
       if (success && note) {
@@ -1692,7 +1698,7 @@ const EditBox: Component<{
               client: (content.tags?.find((t: string[]) => t[0] === 'client') || [])[1],
               currentParticipants: parseInt((content.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
               pubkey: content.pubkey,
-              hosts: (content.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
+              hosts: (content.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
               participants: (content.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
             };
 

@@ -396,9 +396,12 @@ const ReactionsModal: Component<{
   const totalCount = () => props.stats.likes + (quoteCount() || props.stats.quotes || 0) + props.stats.reposts + props.stats.zaps;
 
   const parseForLinks = (text: string) => {
-    const purified = DOMPurify.sanitize(text);
+    // Plain text only, then linkify, and sanitize last: adding markup to sanitized HTML can land
+    // inside an attribute and break out of it.
+    const plain = DOMPurify.sanitize(text, { ALLOWED_TAGS: [] });
+    const linked = plain.replace(urlRegexG, (url) => `<a href="${url}" target="_blank">${url}</a>`);
 
-    return purified.replace(urlRegexG, (url) => `<a href="${url}" target="_blank">${url}</a>`);
+    return DOMPurify.sanitize(linked, { ALLOWED_TAGS: ['a'], ALLOWED_ATTR: ['href', 'target'] });
   };
 
   return (

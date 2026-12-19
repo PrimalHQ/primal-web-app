@@ -10,10 +10,11 @@ import { A } from '@solidjs/router';
 import { useAppContext } from '../../contexts/AppContext';
 import { decodeIdentifier, hexToNpub } from '../../lib/keys';
 import { isDev, urlEncode } from '../../utils';
-import { hashtagCharsRegex, Kind, linebreakRegex, lnUnifiedRegex, noteRegex, specialCharsRegex, urlExtractRegex } from '../../constants';
+import { hashtagCharsRegex, Kind, linebreakRegex, lnUnifiedRegex, noteRegex, specialCharsRegex, urlExtractRegex, MAX_EMBED_TOKEN_LENGTH } from '../../constants';
 import { createStore } from 'solid-js/store';
 import { NoteContent } from '../ParsedNote/ParsedNote';
 import { isInterpunction, isUrl, isImage, isMp4Video, isOggVideo, isWebmVideo, isYouTube, isSpotify, isTwitch, isMixCloud, isSoundCloud, isAppleMusic, isWavelake, getLinkPreview, isNoteMention, isUserMention, isAddrMention, isTagMention, isHashtag, isCustomEmoji, isUnitifedLnAddress, isLnbc, is3gppVideo } from '../../lib/notes';
+import { httpIndex, safeUrl } from '../../lib/url';
 import { generatePrivateKey } from '../../lib/nTools';
 import { useMediaContext } from '../../contexts/MediaContext';
 import NoteImage from '../NoteImage/NoteImage';
@@ -123,12 +124,12 @@ const ChatMessage: Component<{
     }
 
     if (isUrl(token)) {
-      const index = token.indexOf('http');
+      const index = httpIndex(token);
 
       if (index > 0) {
         const prefix = token.slice(0, index);
 
-        const matched = (token.match(urlExtractRegex) || [])[0];
+        const matched = (token.length <= MAX_EMBED_TOKEN_LENGTH && token.match(urlExtractRegex) || [])[0];
 
         if (matched) {
           const suffix = token.substring(matched.length + index, token.length);
@@ -312,7 +313,7 @@ const ChatMessage: Component<{
     if (isUnitifedLnAddress(token)) {
       lastSignificantContent = 'lnbc';
 
-      const match = token.match(lnUnifiedRegex);
+      const match = token.length <= MAX_EMBED_TOKEN_LENGTH ? token.match(lnUnifiedRegex) : null;
 
       let lnbcToken = match?.find(m => m.startsWith('lnbc'));
 
@@ -529,7 +530,7 @@ const ChatMessage: Component<{
         return <iframe
           class={`embeddedContent ${lastClass}`}
           style="borderRadius: 12"
-          src={convertedUrl}
+          src={safeUrl(convertedUrl)}
           width="100%"
           height="352"
           // @ts-ignore no property
@@ -603,7 +604,7 @@ const ChatMessage: Component<{
           // @ts-ignore no property
           scrolling="no"
           allow="autoplay"
-          src={`https://w.soundcloud.com/player/?url=${token}`}
+          src={`https://w.soundcloud.com/player/?url=${encodeURIComponent(token)}`}
         ></iframe>;
       }}
     </For>
@@ -628,7 +629,7 @@ const ChatMessage: Component<{
           height={`${isSongLink ? 175 : 450}`}
           style="width: 100%; maxWidth: 660; overflow: hidden; background: transparent;"
           sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation"
-          src={convertedUrl}
+          src={safeUrl(convertedUrl)}
         ></iframe>;
       }}
     </For>
@@ -647,7 +648,7 @@ const ChatMessage: Component<{
         return <iframe
           class={`embeddedContent ${lastClass}`}
           style="borderRadius: 12"
-          src={convertedUrl}
+          src={safeUrl(convertedUrl)}
           width="100%"
           height="380"
           // @ts-ignore no property
@@ -666,7 +667,7 @@ const ChatMessage: Component<{
             <a
               link
               class={styles.mutedLinks}
-              href={token}
+              href={safeUrl(token)}
               target="_blank"
               onClick={e => {
                 e.stopPropagation();

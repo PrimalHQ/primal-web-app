@@ -43,6 +43,7 @@ import { CashuMint } from "@cashu/cashu-ts";
 import { Tier, TierCost } from "../components/SubscribeToAuthorModal/SubscribeToAuthorModal";
 import { nip19, nip46 } from "../lib/nTools";
 import { logInfo } from "../lib/logger";
+import { isHexId } from "../lib/url";
 import { Kind } from "../constants";
 import { LegendCustomizationConfig } from "../lib/premium";
 import { StreamingData } from "../lib/streaming";
@@ -512,10 +513,22 @@ export const AppProvider = (props: { children: JSXElement }) => {
 
     let pk = `${pubkey}`;
 
-    if (pk.startsWith('npub')) {
-      // @ts-ignore
-      pk = nip19.decode(pk).data;
+    if (pk.startsWith('npub') || pk.startsWith('nprofile')) {
+      try {
+        const decoded = nip19.decode(pk);
+        // @ts-ignore
+        pk = decoded.type === 'nprofile' ? decoded.data.pubkey : decoded.data;
+      } catch (e) {
+        return '/home';
+      }
     }
+
+    // Accept uppercase hex from non-conforming clients; verifiedUsers is keyed by lowercase hex.
+    pk = `${pk}`.toLowerCase();
+
+    // pubkey can come from event tags (e.g. a live event's host). Anything that is not a hex
+    // pubkey must not end up in the path: '/evil.example' would turn into '//evil.example/...'.
+    if (!isHexId(pk)) return '/home';
 
     const verifiedUser: string = store.verifiedUsers[pk];
 
@@ -525,7 +538,7 @@ export const AppProvider = (props: { children: JSXElement }) => {
       const npub = nip19.nprofileEncode({ pubkey: pk });
       return `/${noP ? '' : 'p/'}${npub}`;
     } catch (e) {
-      return `/${noP ? '' : 'p/'}${pk}`;
+      return '/home';
     }
 
   }

@@ -22,7 +22,6 @@ import {
   isTagMention,
   isTidal,
   isTwitch,
-  isTwitchPlayer,
   isUnitifedLnAddress,
   isUrl,
   isUserMention,
@@ -32,6 +31,7 @@ import {
   isZapStream,
   linkPreviews,
 } from '../../lib/notes';
+import { httpIndex, safeUrl } from '../../lib/url';
 import { convertToUser, truncateNpub, userName } from '../../stores/profile';
 import EmbeddedNote from '../EmbeddedNote/EmbeddedNote';
 import {
@@ -67,10 +67,10 @@ import {
   noteRegex,
   profileRegex,
   shortMentionInWords,
-  shortNoteChars,
   shortNoteWords,
   specialCharsRegex,
   urlExtractRegex,
+  MAX_EMBED_TOKEN_LENGTH,
 } from '../../constants';
 import { useIntl } from '@cookbook/solid-intl';
 import { actions } from '../../translations';
@@ -84,7 +84,7 @@ import { APP_ID } from '../../App';
 import { getEvents } from '../../lib/feed';
 import { subsTo } from '../../sockets';
 import ProfileNoteZap from '../ProfileNoteZap/ProfileNoteZap';
-import { parseBolt11 } from '../../utils';
+import { parseBolt11, selectRelayTags } from '../../utils';
 import SimpleArticlePreview from '../ArticlePreview/SimpleArticlePreview';
 import NostrImage from '../NostrImage/NostrImage';
 import { StreamingData } from '../../lib/streaming';
@@ -235,23 +235,16 @@ const ParsedNote: Component<{
 
   const [wordsDisplayed, setWordsDisplayed] = createSignal(0);
 
-  const isNoteTooLong = () => {
-    return props.shorten && wordsDisplayed() > shortNoteWords;
-  };
+  // Truncation is now decided deterministically in `generateContent`, which builds
+  // `content` to hold exactly what should be shown. The renderers therefore must
+  // never bail on their own, so this stays false; `isTooLong` drives the "see more".
+  const isNoteTooLong = () => false;
+
+  const [isTooLong, setIsTooLong] = createSignal(false);
 
   const rootNote = () => props.rootNote || props.note;
 
-  const noteContent = () => {
-    const content = props.note.content || '';
-    const charLimit = 7 * shortNoteChars;
-
-    if (!props.shorten || content.length < charLimit) return content;
-
-    // Find the first word break after the char limit so we don't do a word cut-off
-    const nextWordBreak = content.slice(charLimit).search(/\s|\n|\r/);
-
-    return content.slice(0, charLimit + nextWordBreak);
-  };
+  const noteContent = () => props.note.content || '';
 
   const parseContent = () => {
     const content = props.ignoreLinebreaks ?
@@ -329,12 +322,12 @@ const ParsedNote: Component<{
     }
 
     if (isUrl(token)) {
-      const index = token.indexOf('http');
+      const index = httpIndex(token);
 
       if (index > 0) {
         const prefix = token.slice(0, index);
 
-        const matched = (token.match(urlExtractRegex) || [])[0];
+        const matched = (token.length <= MAX_EMBED_TOKEN_LENGTH && token.match(urlExtractRegex) || [])[0];
 
         if (matched) {
           const suffix = token.substring(matched.length + index, token.length);
@@ -418,14 +411,6 @@ const ParsedNote: Component<{
           isAfterEmbed = true;
           lastSignificantContent = 'spotify';
           updateContent(content, 'spotify', token);
-          return;
-        }
-
-        if (isTwitchPlayer(token)) {
-          removeLinebreaks('twitchPlayer');
-          isAfterEmbed = true;
-          lastSignificantContent = 'twitchPlayer';
-          updateContent(content, 'twitchPlayer', token);
           return;
         }
 
@@ -570,7 +555,7 @@ const ParsedNote: Component<{
     if (isUnitifedLnAddress(token)) {
       lastSignificantContent = 'lnbc';
 
-      const match = token.match(lnUnifiedRegex);
+      const match = token.length <= MAX_EMBED_TOKEN_LENGTH ? token.match(lnUnifiedRegex) : null;
 
       let lnbcToken = match?.find(m => m.startsWith('lnbc'));
 
@@ -598,16 +583,33 @@ const ParsedNote: Component<{
     return;
   };
 
-  const generateContent = () => {
+  // A token is an "embed" (image, video, mention, rich media, link preview) if it
+  // does not count towards the word limit and is eligible to be the teaser shown
+  // after the cut-off text of a shortened note.
+  const isEmbedToken = (token: string): boolean => {
+    if (token === '__LB__' || token === '__SP__' || token.trim().length === 0) return false;
 
-    parseContent();
+    if (isUrl(token)) {
+      if (!props.ignoreMedia && (
+        isImage(token) || isMp4Video(token) || isOggVideo(token) || isWebmVideo(token) ||
+        is3gppVideo(token) || isAudio(token) || isYouTube(token) || isSpotify(token) ||
+        isTwitch(token) || isMixCloud(token) || isSoundCloud(token) ||
+        isAppleMusic(token) || isWavelake(token) || isRumble(token) || isZapStream(token)
+      )) return true;
 
-    for (let i=0; i<tokens.length; i++) {
-      const token = tokens[i];
-
-      parseToken(token);
+      // A link with a usable preview is an embed; a bare link counts as a word.
+      const preview = getLinkPreview(token);
+      return !props.noPreviews && !!preview && !!preview.url && (
+        (!!preview.description && preview.description.length > 0) ||
+        !preview.images?.some((x: any) => x === '') || !!preview.title
+      );
     }
 
+    return isNoteMention(token) || isAddrMention(token) ||
+      isUnitifedLnAddress(token) || isLnbc(token);
+  };
+
+  const finalizeContent = () => {
     // Check if the last media is the last meaningfull content in the note
     // And if so, make it the actual last content
     // @ts-ignore
@@ -618,6 +620,71 @@ const ParsedNote: Component<{
     if (lastMediaIndex === content.length - 2 && lastContent.type === 'text' && lastContent.tokens.every(t => [' ', ''].includes(t))) {
       setContent((cont) => cont.slice(0, cont.length - 1));
     }
+  };
+
+  const generateContent = () => {
+
+    parseContent();
+
+    // Non-shortened contexts (threads, etc.): render everything as-is.
+    if (!props.shorten) {
+      for (let i = 0; i < tokens.length; i++) {
+        parseToken(tokens[i]);
+      }
+      finalizeContent();
+      return;
+    }
+
+    let words = 0;
+    let i = 0;
+    let tooLong = false;
+
+    // Phase 1 — render inline words up to the limit. Embeds (images, videos,
+    // mentions, ...) pass through WITHOUT counting towards the limit.
+    for (; i < tokens.length; i++) {
+      const token = tokens[i];
+      const significant = token !== '__SP__' && token !== '__LB__' && token.trim().length > 0;
+      const counts = significant && !isEmbedToken(token);
+
+      if (counts) {
+        if (words >= shortNoteWords) {
+          // stop before adding the over-limit word; the rest is hidden
+          tooLong = true;
+          break;
+        }
+        words++;
+      }
+
+      parseToken(token);
+    }
+
+    // Phase 2 — append the first embed that follows the cut-off as a teaser.
+    if (tooLong) {
+      // find the first embed after the text cut
+      for (; i < tokens.length; i++) {
+        if (isEmbedToken(tokens[i])) break;
+      }
+
+      if (i < tokens.length) {
+        const firstIsImage = !props.ignoreMedia && isImage(tokens[i]);
+        parseToken(tokens[i]);
+        i++;
+
+        // Consecutive images merge into a single mosaic block that takes up the
+        // same vertical space as one image, so include the whole run.
+        if (firstIsImage) {
+          for (; i < tokens.length; i++) {
+            const t = tokens[i];
+            if (t === '__SP__' || t === '__LB__') { parseToken(t); continue; }
+            if (isImage(t)) { parseToken(t); continue; }
+            break; // first non-image content ends the mosaic
+          }
+        }
+      }
+    }
+
+    setIsTooLong(tooLong);
+    finalizeContent();
   };
 
   const renderLinebreak = (item: NoteContent) => {
@@ -912,7 +979,7 @@ const ParsedNote: Component<{
         return <iframe
           class={`embeddedContent ${lastClass}`}
           style="borderRadius: 12"
-          src={convertedUrl}
+          src={safeUrl(convertedUrl)}
           width="100%"
           height="352"
           // @ts-ignore no property
@@ -995,7 +1062,7 @@ const ParsedNote: Component<{
           // @ts-ignore no property
           scrolling="no"
           allow="autoplay"
-          src={`https://w.soundcloud.com/player/?url=${token}`}
+          src={`https://w.soundcloud.com/player/?url=${encodeURIComponent(token)}`}
         ></iframe>;
       }}
     </For>
@@ -1023,32 +1090,8 @@ const ParsedNote: Component<{
           height={`${isSongLink ? 175 : 450}`}
           style="width: 100%; maxWidth: 660; overflow: hidden; background: transparent;"
           sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation"
-          src={convertedUrl}
+          src={safeUrl(convertedUrl)}
         ></iframe>;
-      }}
-    </For>
-  };
-
-  const renderTwitchPlayer = (item: NoteContent, index?: number) => {
-    // Remove bottom margin if media is the last thing in the note
-    const lastClass = index === content.length-1 ?
-      'noBottomMargin' : '';
-
-    return <For each={item.tokens}>
-      {(token) => {
-        if (isNoteTooLong()) return;
-
-        setWordsDisplayed(w => w + shortMentionInWords);
-
-        return <iframe
-          src={token}
-          frameborder="0"
-          // @ts-ignore
-          allowfullscreen="true"
-          scrolling="no"
-          height="378"
-          width="620">
-        </iframe>;
       }}
     </For>
   };
@@ -1065,7 +1108,7 @@ const ParsedNote: Component<{
         setWordsDisplayed(w => w + shortMentionInWords);
 
         return <iframe
-          src={token}
+          src={safeUrl(token)}
           width="508"
           height="520"
           allow="encrypted-media"
@@ -1104,7 +1147,7 @@ const ParsedNote: Component<{
         return <iframe
           class={`embeddedContent ${lastClass}`}
           style="width: 100%; height: 300px;"
-          src={token}
+          src={safeUrl(token)}
           allowfullscreen
           // @ts-ignore
           scrolling="no"
@@ -1130,7 +1173,7 @@ const ParsedNote: Component<{
         return <iframe
           class={`embeddedContent ${lastClass}`}
           style="borderRadius: 12"
-          src={convertedUrl}
+          src={safeUrl(convertedUrl)}
           width="100%"
           height="380"
           // @ts-ignore no property
@@ -1160,7 +1203,7 @@ const ParsedNote: Component<{
         setWordsDisplayed(w => w + 1);
         return (
           <span class={styles.bareLink} data-url={token}>
-            <a link href={token} target="_blank" >{token}</a>
+            <a link href={safeUrl(token)} target="_blank" >{token}</a>
           </span>
         );
       }}
@@ -1281,6 +1324,8 @@ const ParsedNote: Component<{
   }
 
   const renderComunityMention = (item: NoteContent, index?: number) => {
+
+    if (props.veryShort) return <></>;
 
     return <For each={item.tokens}>
       {(token) => {
@@ -1877,7 +1922,7 @@ const ParsedNote: Component<{
             id: mention.id,
             author: mention.pubkey,
             kind: mention.msg.kind,
-            relays: mention.msg.tags.reduce((acc, t) => t[0] === 'r' && (t[1].startsWith('wss://' ) || t[1].startsWith('ws://')) ? [...acc, t[1]] : acc, []).slice(0,3),
+            relays: selectRelayTags(mention.msg.tags, 3, false),
           };
 
           const noteId = `nostr:${nip19.neventEncode(eventPointer)}`;
@@ -1918,8 +1963,11 @@ const ParsedNote: Component<{
           mentionedArticles[tag[1]]
         ) {
 
-          const [kind, pubkey, identifier] = tag[1].split(':');
-          const naddr = nip19.naddrEncode({ kind: parseInt(kind), pubkey, identifier });
+          // mentionedArticles is keyed by naddr, so take pubkey/identifier from
+          // the article itself (splitting the naddr as a coordinate throws).
+          const naddr = tag[1];
+          const pubkey = mentionedArticles[naddr].pubkey;
+          const identifier = (mentionedArticles[naddr].coordinate || '').split(':').slice(2).join(':');
           const noteId = `nostr:${naddr}`;
           let path = `/a/${naddr}`;
 
@@ -1997,7 +2045,7 @@ const ParsedNote: Component<{
 
         let embeded = <></>;
 
-        if (props.noLinks === 'text') {
+        if (props.veryShort || props.noLinks === 'text') {
           embeded = <span>#{term}</span>;
         } else if (props.noLinks === 'links') {
           embeded = <span class="linkish">#{term}</span>;
@@ -2033,6 +2081,8 @@ const ParsedNote: Component<{
   };
 
   const renderLnbc = (item: NoteContent) => {
+    if (props.veryShort) return <></>;
+
     return <For each={item.tokens}>
       {(token) => {
         if (isNoteTooLong()) return;
@@ -2056,7 +2106,6 @@ const ParsedNote: Component<{
       youtube: renderYouTube,
       spotify: renderSpotify,
       twitch: renderTwitch,
-      twitchPlayer: renderTwitchPlayer,
       mixcloud: renderMixCloud,
       soundcloud: renderSoundCloud,
       applemusic: renderAppleMusic,
@@ -2088,7 +2137,7 @@ const ParsedNote: Component<{
       <For each={content}>
         {(item, index) => renderContent(item, index(), content.length)}
       </For>
-      <Show when={isNoteTooLong() || noteContent().length < (props.note.content?.length || 0)}>
+      <Show when={isTooLong()}>
         <span class={styles.more}>
           ... <span class="linkish">{intl.formatMessage(actions.seeMore)}</span>
         </span>

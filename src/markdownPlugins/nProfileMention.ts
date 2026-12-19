@@ -35,7 +35,7 @@ export const findMissingUser = async (nprofile: string) => {
 
   setTimeout(() => {
     const mention = document.querySelector(`span[type=${decode.type}][bech32=${nprofile}]`);
-    mention && (mention.innerHTML = `@${userName(user)}`);
+    mention && (mention.textContent = `@${userName(user)}`);
   }, 0);
 }
 

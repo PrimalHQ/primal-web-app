@@ -1,6 +1,7 @@
 import { Component, createEffect, createSignal, JSX,  JSXElement,  onMount, Show } from "solid-js";
 import styles from "./NostrImage.module.scss";
 import { generatePrivateKey } from "../../lib/nTools";
+import { nonScriptUrl } from "../../lib/url";
 import { MediaVariant, NostrImageContent, NostrUserContent } from "../../types/primal";
 import { useAppContext } from "../../contexts/AppContext";
 
@@ -135,7 +136,7 @@ const NostrImage: Component<{
         <div id={id()}>
           <a
             class={`noteimage image_${props.event.id} roundedImage`}
-            href={src()}
+            href={nonScriptUrl(src())}
             data-pswp-width={zoomW()}
             data-pswp-height={zoomH()}
             data-ratio={ratio()}

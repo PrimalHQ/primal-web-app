@@ -5,6 +5,7 @@ import { sendMessage, subsTo } from "../sockets";
 import { MegaFeedPage, NostrEventContent, NostrNoteContent } from "../types/primal";
 import { getEvents } from "./feed";
 import { getReplacableEvent } from "./notes";
+import { isHexId } from "./url";
 
 export type StreamingData = {
   id?: string,
@@ -91,8 +92,8 @@ export const getStreamingEvent = (id: string, pubkey: string | undefined) => {
             currentParticipants: parseInt((data.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
             pubkey: data.pubkey,
             event: {...content},
-            hosts: (data.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
-            participants: (data.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
+            hosts: (data.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
+            participants: (data.tags || []).filter(t => t[0] === 'p' && isHexId(t[1])).map(t => t[1]),
             msg: {...(content as NostrNoteContent)},
           }
 
@@ -161,8 +162,8 @@ export const findStreamByHost = async (identifier: string | undefined, host_pubk
             currentParticipants: parseInt((data.tags?.find((t: string[]) => t[0] === 'current_participants') || ['', '0'])[1] || '0'),
             pubkey: data.pubkey,
             event: {...content},
-            hosts: (data.tags || []).filter(t => t[0] === 'p' && t[3].toLowerCase() === 'host').map(t => t[1]),
-            participants: (data.tags || []).filter(t => t[0] === 'p').map(t => t[1]),
+            hosts: (data.tags || []).filter(t => t[0] === 'p' && isHexId(t[1]) && `${t[3] || ''}`.toLowerCase() === 'host').map(t => t[1]),
+            participants: (data.tags || []).filter(t => t[0] === 'p' && isHexId(t[1])).map(t => t[1]),
             msg: {...(content as NostrNoteContent)},
           }
 

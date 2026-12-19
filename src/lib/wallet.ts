@@ -51,7 +51,7 @@ export const checkPrimalWalletActive = async (pubkey: string, socket: WebSocket)
     };
 
     try {
-      const signedEvent = await signEvent(event);
+      const signedEvent = await signEvent(event, { isRead: true });
 
       sendMessage(socket, JSON.stringify([
         "REQ",
@@ -131,7 +131,12 @@ export const decodeNWCUri = (uri: string) => {
   // Uri format:
   // nostr+walletconnect://[pubkey]?relay=[relay]&secret=[secret]&lud16=[lud16]
 
-  const url = decodeURIComponent(uri);
+  let url = decodeURIComponent(uri);
+
+  if (url.includes('%3A%2F%2F')) {
+    url = decodeURIComponent(url)
+  }
+
   const pIndex = url.indexOf('://');
 
   const protocol = url.slice(0, pIndex);
@@ -172,9 +177,14 @@ export const decodeNWCUri = (uri: string) => {
 };
 
 export const sendNWCInfoEvent = async (nwcConfig: NWCConfig) => {
-  relayWorker.onmessage = (e: MessageEvent<{ event: Event }>) => {
+  const handleNWCInfo = (e: MessageEvent<{ type: string, event: Event }>) => {
+    if (e.data.type !== 'NWC_INFO_RESPONSE') return;
+
+    relayWorker.removeEventListener('message', handleNWCInfo);
     logInfo('GOT EVENT: ', e);
   };
+
+  relayWorker.addEventListener('message', handleNWCInfo);
 
   relayWorker.postMessage({ type: 'NWC_INFO', nwcData: { nwcConfig }})
 };

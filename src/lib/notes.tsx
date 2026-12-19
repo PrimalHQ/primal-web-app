@@ -1,7 +1,7 @@
 import { Relay } from "../lib/nTools";
 import { createStore, unwrap } from "solid-js/store";
 import LinkPreview from "../components/LinkPreview/LinkPreview";
-import { addrRegex, appleMusicRegex, emojiRegex, hashtagRegex, interpunctionRegex, Kind, linebreakRegex, lnRegex, lnUnifiedRegex, mixCloudRegex, nostrNestsRegex, noteRegexLocal, profileRegex, rumbleRegex, soundCloudRegex, spotifyRegex, tagMentionRegex, tidalEmbedRegex, twitchPlayerRegex, twitchRegex, urlRegex, urlRegexG, wavlakeRegex, youtubeRegex, zapStreamEmbedRegex } from "../constants";
+import { addrRegex, appleMusicRegex, MAX_EMBED_TOKEN_LENGTH, emojiRegex, hashtagRegex, interpunctionRegex, Kind, linebreakRegex, lnRegex, lnUnifiedRegex, mixCloudRegex, nostrNestsRegex, noteRegexLocal, profileRegex, rumbleRegex, soundCloudRegex, spotifyRegex, tagMentionRegex, tidalEmbedRegex, twitchRegex, urlRegex, urlRegexG, wavlakeRegex, youtubeRegex, zapStreamEmbedRegex } from "../constants";
 import { sendMessage, subsTo } from "../sockets";
 import { EventCoordinate, MediaSize, MegaFeedPage, NostrNoteContent, NostrRelays, NostrRelaySignedEvent, PrimalArticle, PrimalDVM, PrimalNote, PrimalPollChoice, PrimalUser, PrimalUserPoll, SendNoteResult } from "../types/primal";
 import { decodeIdentifier, hexToNpub, npubToHex } from "./keys";
@@ -14,6 +14,7 @@ import { accountStore, dequeEvent, enqueEvent, updateAccountStore } from "../sto
 import { DecodedNaddr } from "nostr-tools/lib/types/nip19";
 import { emptyMegaFeedPage, emptyMegaFeedResults, FeedPaging, MegaFeedResults, pageResolve, updateFeedPage } from "../megaFeeds";
 import { parseBolt11 } from "../utils";
+import { isOnHost } from "./url";
 import { emptyUser } from "../stores/profile";
 
 const getLikesStorageKey = () => {
@@ -92,7 +93,7 @@ export const isAddrMention = (url: string) => addrRegex.test(url);
 export const isInterpunction = (url: string) => interpunctionRegex.test(url);
 export const isCustomEmoji = (url: string) => emojiRegex.test(url);
 export const isLnbc = (url: string) => lnRegex.test(url);
-export const isUnitifedLnAddress = (url: string) => lnUnifiedRegex.test(url);
+export const isUnitifedLnAddress = (url: string) => url.length <= MAX_EMBED_TOKEN_LENGTH && lnUnifiedRegex.test(url);
 
 export const isImage = (url: string) => ['.jpg', '.jpeg', '.webp', '.png', '.gif', '.format=png'].some(x => url.includes(x));
 export const isMp4Video = (url: string) => ['.mp4', '.mov'].some(x => url.includes(x));
@@ -102,18 +103,17 @@ export const is3gppVideo = (url: string) => ['.3gp'].some(x => url.includes(x));
 
 export const isAudio = (url: string) => ['.mp3', '.wav'].some(x => url.includes(x));
 
-export const isYouTube = (url: string) => youtubeRegex.test(url);
-export const isSpotify = (url: string) => spotifyRegex.test(url);
-export const isTwitch = (url: string) => twitchRegex.test(url);
-export const isTwitchPlayer = (url: string) => twitchPlayerRegex.test(url);
-export const isMixCloud = (url: string) => mixCloudRegex.test(url);
-export const isSoundCloud = (url: string) => soundCloudRegex.test(url);
-export const isAppleMusic = (url: string) => appleMusicRegex.test(url);
-export const isNostrNests = (url: string) => nostrNestsRegex.test(url);
-export const isWavelake = (url: string) => wavlakeRegex.test(url);
-export const isRumble = (url: string) => rumbleRegex.test(url);
-export const isTidal = (url: string) => tidalEmbedRegex.test(url);
-export const isZapStream = (url: string) => zapStreamEmbedRegex.test(url);
+export const isYouTube = (url: string) => isOnHost(url, 'youtube.com', 'youtu.be') && url.length <= MAX_EMBED_TOKEN_LENGTH && youtubeRegex.test(url);
+export const isSpotify = (url: string) => isOnHost(url, 'open.spotify.com') && spotifyRegex.test(url);
+export const isTwitch = (url: string) => isOnHost(url, 'twitch.tv') && twitchRegex.test(url);
+export const isMixCloud = (url: string) => isOnHost(url, 'mixcloud.com') && mixCloudRegex.test(url);
+export const isSoundCloud = (url: string) => isOnHost(url, 'soundcloud.com') && soundCloudRegex.test(url);
+export const isAppleMusic = (url: string) => isOnHost(url, 'music.apple.com') && appleMusicRegex.test(url);
+export const isNostrNests = (url: string) => isOnHost(url, 'nostrnests.com') && nostrNestsRegex.test(url);
+export const isWavelake = (url: string) => isOnHost(url, 'wavlake.com') && wavlakeRegex.test(url);
+export const isRumble = (url: string) => isOnHost(url, 'rumble.com') && rumbleRegex.test(url);
+export const isTidal = (url: string) => isOnHost(url, 'embed.tidal.com') && tidalEmbedRegex.test(url);
+export const isZapStream = (url: string) => isOnHost(url, 'zap.stream') && zapStreamEmbedRegex.test(url);
 
 export const urlify = (
   text: string,
@@ -162,7 +162,7 @@ export const urlify = (
       }
 
       if (isYouTube(url)) {
-        const youtubeId = youtubeRegex.test(url) && RegExp.$1;
+        const youtubeId = url.length <= MAX_EMBED_TOKEN_LENGTH && youtubeRegex.test(url) && RegExp.$1;
 
         return `<iframe
           class="w-max"
@@ -348,7 +348,7 @@ export const sendContentReport = async (noteId: string, pubkey: string, reason: 
 
 }
 
-export const sendLike = async (note: PrimalNote | PrimalArticle | PrimalDVM) => {
+export const sendLike = async (note: PrimalNote | PrimalArticle | PrimalDVM, opts?: SendEventOpts) => {
   const event = {
     content: '+',
     kind: Kind.Reaction,
@@ -365,11 +365,11 @@ export const sendLike = async (note: PrimalNote | PrimalArticle | PrimalDVM) => 
     event.tags.push(['a', note.coordinate]);
   }
 
-  return await sendEvent(event);
+  return await sendEvent(event, undefined, opts);
 
 }
 
-export const sendRepost = async (note: PrimalNote) => {
+export const sendRepost = async (note: PrimalNote, opts?: SendEventOpts) => {
   const event = {
     content: JSON.stringify(note.msg),
     kind: Kind.Repost,
@@ -380,7 +380,7 @@ export const sendRepost = async (note: PrimalNote) => {
     created_at: Math.floor((new Date()).getTime() / 1000),
   };
 
-  return await sendEvent(event);
+  return await sendEvent(event, undefined, opts);
 }
 
 export const sendBlossomEvent = async (list: string[]) => {
@@ -394,7 +394,7 @@ export const sendBlossomEvent = async (list: string[]) => {
   return await sendEvent(event);
 }
 
-export const sendArticleRepost = async (note: PrimalArticle) => {
+export const sendArticleRepost = async (note: PrimalArticle, opts?: SendEventOpts) => {
   const event = {
     content: JSON.stringify(note.msg),
     kind: Kind.Repost,
@@ -406,7 +406,7 @@ export const sendArticleRepost = async (note: PrimalArticle) => {
     created_at: Math.floor((new Date()).getTime() / 1000),
   };
 
-  return await sendEvent(event);
+  return await sendEvent(event, undefined, opts);
 }
 
 export const proxyEvent = async (event: NostrRelaySignedEvent, relays: Relay[], relaySettings?: NostrRelays) => {
@@ -481,7 +481,7 @@ export const proxyEvent = async (event: NostrRelaySignedEvent, relays: Relay[], 
   }
 }
 
-export const sendNote = (text: string, tags: string[][]) => {
+export const sendNote = (text: string, tags: string[][], waitForImport?: boolean) => {
   const event = {
     content: text,
     kind: Kind.Text,
@@ -493,7 +493,13 @@ export const sendNote = (text: string, tags: string[][]) => {
     sendEvent(event, {
       success: (noteEvent) => {
         if (noteEvent) {
-          triggerImportEvents([noteEvent], `import_${APP_ID}`)
+          // On the worker path the event is imported centrally on EVENT_SENT
+          // (see the relayWorker listener in App.tsx). Only the proxy path,
+          // which broadcasts directly and emits no EVENT_SENT, needs us to
+          // import it explicitly here — otherwise the event is imported twice.
+          if (accountStore.proxyThroughPrimal) {
+            triggerImportEvents([noteEvent], `import_${APP_ID}`);
+          }
           resolve({ success: true, note: noteEvent });
           return;
         }
@@ -558,22 +564,16 @@ export const sendPoll = (
     sendEvent(event, {
       success: (pollEvent) => {
         if (pollEvent) {
-          triggerImportEvents([pollEvent], `import_${APP_ID}`, () => {
-            if (waitForImport) {
-              resolve({ success: true, note: pollEvent });
-            }
-          })
-
-          if (!waitForImport) {
-            resolve({ success: true, note: pollEvent });
-          }
+          const then = waitForImport ? () => { resolve({ success: true, note: pollEvent })} : () => {};
+          triggerImportEvents([pollEvent], `import_${APP_ID}`, then)
+          !waitForImport && resolve({ success: true, note: pollEvent });
           return;
         }
 
         resolve({ success: false, reasons: ['failed-to-publish']});
       },
-      fail: (noteEvent) => {
-        resolve({ success: false, note: noteEvent });
+      fail: (pollEvent) => {
+        resolve({ success: false, note: pollEvent });
       }
     });
   })
@@ -695,7 +695,7 @@ export const sendDraft = async (
 //   return await sendEvent(event);
 // }
 
-export const sendContacts = async (tags: string[][], date: number, content: string) => {
+export const sendContacts = async (tags: string[][], date: number, content: string, opts?: SendEventOpts) => {
   const event = {
     content,
     kind: Kind.Contacts,
@@ -703,10 +703,10 @@ export const sendContacts = async (tags: string[][], date: number, content: stri
     created_at: date,
   };
 
-  return await sendEvent(event);
+  return await sendEvent(event, undefined, opts);
 };
 
-export const sendMuteList = async (muteList: string[][], date: number, content: string) => {
+export const sendMuteList = async (muteList: string[][], date: number, content: string, opts?: SendEventOpts) => {
   const event = {
     content,
     kind: Kind.MuteList,
@@ -714,7 +714,7 @@ export const sendMuteList = async (muteList: string[][], date: number, content: 
     created_at: date,
   };
 
-  return await sendEvent(event);
+  return await sendEvent(event, undefined, opts);
 };
 
 export const sendStreamMuteList = async (muteList: string[][], date: number, content: string) => {
@@ -839,12 +839,16 @@ export const sendSignedEvent = (event: NostrRelaySignedEvent, callbacks?: { succ
   relayWorker.postMessage({type: 'SEND_EVENT', eventData: { event: unwrap(event), relays: allRelays }});
 }
 
-export const sendEvent = async (event: NostrEvent, callbacks?: { success?: (event?: NostrRelaySignedEvent) => void, fail?: (event?: NostrRelaySignedEvent) => void}) => {
+// onAbort reverts any optimistic UI effect the caller applied; it runs if the
+// user aborts the signer-unreachable flow before this event is signed.
+export type SendEventOpts = { onAbort?: () => void };
+
+export const sendEvent = async (event: NostrEvent, callbacks?: { success?: (event?: NostrRelaySignedEvent) => void, fail?: (event?: NostrRelaySignedEvent) => void}, opts?: SendEventOpts) => {
   const relays = accountStore.activeRelays;
   const relaySettings = accountStore.relaySettings;
   const shouldProxy = accountStore.proxyThroughPrimal;
 
-  signEvent(event).then(async (signedNote) => {
+  signEvent(event, opts).then(async (signedNote) => {
     if (!signedNote) return { success: false , reasons: ['event_not_signed']} as SendNoteResult;
 
     if (shouldProxy) {
@@ -888,12 +892,24 @@ export const sendEvent = async (event: NostrEvent, callbacks?: { success?: (even
 
 export const triggerImportEvents = (events: NostrRelaySignedEvent[], subId: string, then?: () => void) => {
 
+  let settled = false;
+  let timeout: ReturnType<typeof setTimeout>;
+
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timeout);
+    unsub();
+    then && then();
+  };
+
   const unsub = subsTo(subId, {
-    onEose: () => {
-      unsub();
-      then && then();
-    }
+    onEose: () => finish(),
   });
+
+  // Safety net: a missing or very late EOSE from the import must not block the
+  // caller (and therefore the user's post-success feedback) indefinitely.
+  timeout = setTimeout(finish, 8000);
 
   importEvents(events, subId);
 };
