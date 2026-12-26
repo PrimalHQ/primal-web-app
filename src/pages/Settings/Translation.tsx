@@ -1,4 +1,4 @@
-import { Component, createSignal, For, Show } from 'solid-js';
+import { Component, createSignal, For, onCleanup, Show } from 'solid-js';
 import styles from './Settings.module.scss';
 import local from './Translation.module.scss';
 
@@ -37,6 +37,11 @@ const Translation: Component = () => {
   const [libreKey, setLibreKey] = createSignal(initial.libreTranslateApiKey);
   const [mymemoryEnabled, setMymemoryEnabled] = createSignal(initial.mymemoryEnabled);
   const [saved, setSaved] = createSignal(false);
+  let savedTimer: ReturnType<typeof setTimeout> | undefined;
+
+  onCleanup(() => {
+    if (savedTimer) clearTimeout(savedTimer);
+  });
 
   const browser = browserLanguage();
 
@@ -64,7 +69,8 @@ const Translation: Component = () => {
     }
 
     setSaved(true);
-    setTimeout(() => setSaved(false), 2_000);
+    if (savedTimer) clearTimeout(savedTimer);
+    savedTimer = setTimeout(() => setSaved(false), 2_000);
   };
 
   return (
@@ -85,6 +91,7 @@ const Translation: Component = () => {
           <label for="translation-target">{intl.formatMessage(t.translation.targetLanguage)}</label>
           <select
             id="translation-target"
+            class={local.control}
             value={targetLanguage()}
             onChange={(e) => setTargetLanguage(e.currentTarget.value)}
           >
@@ -94,7 +101,7 @@ const Translation: Component = () => {
               })}
             </option>
             <For each={languages()}>
-              {(code) => <option value={code}>{languageDisplayName(code, intl.locale)}</option>}
+              {(code) => <option value={code} selected={code === targetLanguage()}>{languageDisplayName(code, intl.locale)}</option>}
             </For>
           </select>
         </div>
@@ -103,6 +110,7 @@ const Translation: Component = () => {
           <label for="translation-provider">{intl.formatMessage(t.translation.provider)}</label>
           <select
             id="translation-provider"
+            class={local.control}
             value={provider()}
             onChange={(e) => setProvider(e.currentTarget.value as TranslationProvider)}
           >
@@ -117,6 +125,7 @@ const Translation: Component = () => {
           <label for="translation-libre-url">{intl.formatMessage(t.translation.libreUrl)}</label>
           <input
             id="translation-libre-url"
+            class={local.control}
             type="url"
             value={libreUrl()}
             placeholder="https://libretranslate.example.com"
@@ -128,6 +137,7 @@ const Translation: Component = () => {
           <label for="translation-libre-key">{intl.formatMessage(t.translation.libreKey)}</label>
           <input
             id="translation-libre-key"
+            class={local.control}
             type="password"
             autocomplete="off"
             value={libreKey()}

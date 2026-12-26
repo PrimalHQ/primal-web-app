@@ -82,8 +82,6 @@ export const normalizeLanguage = (lang: string | undefined): string => {
   return base;
 };
 
-const baseLanguage = (lang: string | undefined) => (lang || '').toLowerCase().split('-')[0];
-
 export const getTranslationSettings = (): TranslationSettings => {
   const store = storage();
   const provider = store?.getItem(STORAGE_KEYS.provider) as TranslationProvider | null;
@@ -303,6 +301,10 @@ const browserOnDevice = async (
     const source = detected?.[0]?.detectedLanguage;
     if (!source || source === 'und') return undefined;
 
+    if (normalizeLanguage(source) === target) {
+      return { text, sourceLanguage: source, detectedLanguage: source };
+    }
+
     if (typeof Translator.availability === 'function') {
       const availability = await Translator.availability({ sourceLanguage: source, targetLanguage: target });
       if (availability === 'unavailable') return undefined;
@@ -323,6 +325,16 @@ const browserOnDevice = async (
 
 const libreTranslateUrl = (base: string) => {
   const trimmed = base.trim().replace(/\/+$/, '');
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  }
+  catch {
+    throw new TranslationError('request_failed', 'invalid_url');
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new TranslationError('request_failed', 'invalid_url');
+  }
   return /\/translate$/i.test(trimmed) ? trimmed : `${trimmed}/translate`;
 };
 
@@ -476,7 +488,7 @@ export const translateNoteContent = async (
     if (result) {
       output = result;
       used = 'ondevice';
-      if (baseLanguage(result.sourceLanguage) === baseLanguage(target)) {
+      if (normalizeLanguage(result.sourceLanguage) === target) {
         output = { ...result, sameLanguage: true };
       }
     }

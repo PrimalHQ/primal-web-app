@@ -205,3 +205,29 @@ test('does not fall back to MyMemory when LibreTranslate is the chosen provider'
     (e) => e instanceof TranslationError && e.code === 'request_failed',
   );
 });
+
+test('rejects non-http LibreTranslate URLs without leaking the api key', async () => {
+  clearTranslationCache();
+  let called = false;
+  await assert.rejects(
+    () => translateNoteContent(
+      'Hola mundo desde Nostr',
+      {
+        targetLanguage: 'en',
+        provider: 'libretranslate',
+        libreTranslateUrl: '/relative-path',
+        libreTranslateApiKey: 'secret-key',
+        mymemoryEnabled: false,
+      },
+      {
+        onDevice: null,
+        fetchFn: async () => {
+          called = true;
+          return { ok: true, status: 200, json: async () => ({ translatedText: 'nope' }) };
+        },
+      },
+    ),
+    (err) => err instanceof TranslationError && err.code === 'request_failed',
+  );
+  assert.equal(called, false);
+});

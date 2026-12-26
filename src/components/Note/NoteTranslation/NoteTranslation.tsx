@@ -34,6 +34,7 @@ const NoteTranslationSession: Component<NoteTranslationProps> = (props) => {
   const [showTranslated, setShowTranslated] = createSignal(false);
   const [result, setResult] = createSignal<TranslationResult>();
   const [error, setError] = createSignal<string>('');
+  const [targetLanguage, setTargetLanguage] = createSignal(getTranslationSettings().targetLanguage);
 
   let requestId = 0;
 
@@ -46,6 +47,7 @@ const NoteTranslationSession: Component<NoteTranslationProps> = (props) => {
     setShowTranslated(false);
     setResult(undefined);
     setError('');
+    setTargetLanguage(getTranslationSettings().targetLanguage);
   };
 
   onMount(() => {
@@ -68,9 +70,8 @@ const NoteTranslationSession: Component<NoteTranslationProps> = (props) => {
     if (result() && showTranslated()) return intl.formatMessage(t.translation.showOriginal);
     if (result()) return intl.formatMessage(t.translation.showTranslation);
 
-    const target = getTranslationSettings().targetLanguage;
     return intl.formatMessage(t.translation.translateTo, {
-      language: languageDisplayName(target, intl.locale),
+      language: languageDisplayName(targetLanguage(), intl.locale),
     });
   };
 

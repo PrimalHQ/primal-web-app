@@ -23,12 +23,11 @@ const NotePrimary: Component<{ note: PrimalNote, id?: string }> = (props) => {
       <div class={styles.content}>
 
         <NoteTranslation note={props.note} primary={true}>
-          {(note, translated) => (
+          {(note) => (
             <div class={styles.message}>
               <ParsedNote
                 note={note}
                 width={Math.min(574, window.innerWidth)}
-                noPreviews={translated}
               />
             </div>
           )}
