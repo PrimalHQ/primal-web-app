@@ -1224,6 +1224,58 @@ export const note = {
       description: 'Continue editing the poll',
     },
   },
+  translation: {
+    translateTo: {
+      id: 'note.translation.translateTo',
+      defaultMessage: 'Translate to {language}',
+      description: 'Button that translates a note into the user language',
+    },
+    translating: {
+      id: 'note.translation.translating',
+      defaultMessage: 'Translating…',
+      description: 'Label shown while a note is being translated',
+    },
+    showOriginal: {
+      id: 'note.translation.showOriginal',
+      defaultMessage: 'Show original',
+      description: 'Button that switches a translated note back to the original text',
+    },
+    showTranslation: {
+      id: 'note.translation.showTranslation',
+      defaultMessage: 'Show translation',
+      description: 'Button that shows the translated text of a note again',
+    },
+    translatedFrom: {
+      id: 'note.translation.translatedFrom',
+      defaultMessage: 'Translated from {language}',
+      description: 'Label showing the detected source language of a translated note',
+    },
+    alreadyInLanguage: {
+      id: 'note.translation.alreadyInLanguage',
+      defaultMessage: 'Already in your language',
+      description: 'Label shown when a note is already written in the target language',
+    },
+    failed: {
+      id: 'note.translation.failed',
+      defaultMessage: 'Translation failed. Please try again later.',
+      description: 'Error shown when translating a note fails',
+    },
+    noProvider: {
+      id: 'note.translation.noProvider',
+      defaultMessage: 'No translation service is available.',
+      description: 'Error shown when no translation provider is enabled or available',
+    },
+    quotaExceeded: {
+      id: 'note.translation.quotaExceeded',
+      defaultMessage: 'The translation service quota has been reached.',
+      description: 'Error shown when the translation service quota is exhausted',
+    },
+    settingsLink: {
+      id: 'note.translation.settingsLink',
+      defaultMessage: 'Translation settings',
+      description: 'Link to the translation settings page',
+    },
+  },
 };
 
 export const notificationTypeTranslations: Record<string, string> = {
@@ -2338,6 +2390,88 @@ export const settings = {
         defaultMessage: 'Enter your banner url',
         description: 'Placeholder for banner input on edit profile page',
       },
+    },
+  },
+  translation: {
+    title: {
+      id: 'settings.translation.title',
+      defaultMessage: 'Translation',
+      description: 'Title of the translation settings sub-page',
+    },
+    caption: {
+      id: 'settings.translation.caption',
+      defaultMessage: 'Choose the language notes are translated into and which translation service is used. Notes are only sent for translation when you click Translate.',
+      description: 'Description of the translation settings',
+    },
+    targetLanguage: {
+      id: 'settings.translation.targetLanguage',
+      defaultMessage: 'Translate notes into',
+      description: 'Label for the target language selector',
+    },
+    browserDefault: {
+      id: 'settings.translation.browserDefault',
+      defaultMessage: 'Browser language ({language})',
+      description: 'Option that follows the browser language',
+    },
+    provider: {
+      id: 'settings.translation.provider',
+      defaultMessage: 'Translation service',
+      description: 'Label for the translation provider selector',
+    },
+    providerAuto: {
+      id: 'settings.translation.providerAuto',
+      defaultMessage: 'Automatic (on-device when available)',
+      description: 'Provider option that picks the best available service',
+    },
+    providerOnDevice: {
+      id: 'settings.translation.providerOnDevice',
+      defaultMessage: 'On-device only (browser translator)',
+      description: 'Provider option that only uses the browser translator',
+    },
+    providerLibre: {
+      id: 'settings.translation.providerLibre',
+      defaultMessage: 'My LibreTranslate server',
+      description: 'Provider option for a user supplied LibreTranslate endpoint',
+    },
+    providerMyMemory: {
+      id: 'settings.translation.providerMyMemory',
+      defaultMessage: 'MyMemory (free, no key)',
+      description: 'Provider option for the MyMemory service',
+    },
+    libreUrl: {
+      id: 'settings.translation.libreUrl',
+      defaultMessage: 'LibreTranslate server URL',
+      description: 'Label for the LibreTranslate endpoint input',
+    },
+    libreKey: {
+      id: 'settings.translation.libreKey',
+      defaultMessage: 'LibreTranslate API key (optional)',
+      description: 'Label for the optional LibreTranslate API key input',
+    },
+    libreHint: {
+      id: 'settings.translation.libreHint',
+      defaultMessage: 'Used when Automatic is selected and the browser has no on-device translator, or when "My LibreTranslate server" is selected. The key stays in this browser.',
+      description: 'Hint explaining the LibreTranslate settings',
+    },
+    mymemory: {
+      id: 'settings.translation.mymemory',
+      defaultMessage: 'Allow MyMemory as a fallback when no on-device translator or LibreTranslate server is available',
+      description: 'Checkbox enabling the MyMemory fallback',
+    },
+    privacy: {
+      id: 'settings.translation.privacy',
+      defaultMessage: 'On-device translation keeps note text on your device. LibreTranslate and MyMemory receive the text of notes you choose to translate (links, mentions and hashtags are hidden from the service).',
+      description: 'Privacy note about translation providers',
+    },
+    save: {
+      id: 'settings.translation.save',
+      defaultMessage: 'Save',
+      description: 'Button that saves translation settings',
+    },
+    saved: {
+      id: 'settings.translation.saved',
+      defaultMessage: 'Saved',
+      description: 'Confirmation shown after saving translation settings',
     },
   },
 };

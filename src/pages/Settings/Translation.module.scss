@@ -1,0 +1,55 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 18px;
+  max-width: 520px;
+
+  label {
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  select.control,
+  input.control {
+    background-color: var(--background-input);
+    color: var(--text-primary);
+    border: none;
+    border-radius: 6px;
+    padding: 0 12px;
+    height: 44px;
+    margin: 0;
+    box-sizing: border-box;
+    font-size: 15px;
+    width: 100%;
+  }
+
+  select.control {
+    background-color: var(--background-input) !important;
+  }
+}
+
+.hint {
+  color: var(--text-secondary, inherit);
+  font-size: 13px;
+  line-height: 18px;
+  margin-top: 4px;
+  max-width: 520px;
+}
+
+.checkbox {
+  margin: 8px 0 16px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.saved {
+  color: var(--text-secondary, inherit);
+  font-size: 14px;
+}
