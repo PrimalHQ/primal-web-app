@@ -3,6 +3,7 @@ import { batch, Component, createEffect, Match, on, onMount, Show, Switch } from
 import { PrimalNote, PrimalUser, TopZap, ZapOption } from '../../types/primal';
 import ParsedNote from '../ParsedNote/ParsedNote';
 import NoteFooter from './NoteFooter/NoteFooter';
+import NoteTranslation, { TranslatableNoteContent } from './NoteTranslation/NoteTranslation';
 
 import styles from './Note.module.scss';
 import { useThreadContext } from '../../contexts/ThreadContext';
@@ -407,11 +408,15 @@ const Note: Component<NoteProps> = (props) => {
           <div class={styles.content}>
 
             <div class={`${styles.message} ${bigMessageFont() ? styles.bigFont : ''}`}>
-              <ParsedNote
+              <TranslatableNoteContent
                 note={props.note}
                 width={Math.min(598, window.innerWidth)}
                 margins={isPhone() ? 42 : 1}
               />
+            </div>
+
+            <div class={styles.translationRow}>
+              <NoteTranslation note={props.note} />
             </div>
 
             <div class={styles.topZaps}>
@@ -635,13 +640,17 @@ const Note: Component<NoteProps> = (props) => {
                   navToThread(props.note)
                 }}
               >
-                <ParsedNote
+                <TranslatableNoteContent
                   note={props.note}
                   shorten={props.shorten}
                   width={Math.min(510, window.innerWidth - 72)}
                   margins={1}
                   footerSize="short"
                 />
+              </div>
+
+              <div class={styles.translationRow}>
+                <NoteTranslation note={props.note} />
               </div>
 
               <NoteTopZapsCompact
@@ -700,7 +709,7 @@ const Note: Component<NoteProps> = (props) => {
               <NoteReplyToHeader note={props.note} defaultParentAuthor={props.defaultParentAuthor} />
 
               <div class={styles.message}>
-                <ParsedNote
+                <TranslatableNoteContent
                   note={props.note}
                   shorten={props.shorten}
                   width={Math.min(528, window.innerWidth - 72)}
@@ -708,6 +717,10 @@ const Note: Component<NoteProps> = (props) => {
                   noLightbox={true}
                   altEmbeds={true}
                 />
+              </div>
+
+              <div class={styles.translationRow}>
+                <NoteTranslation note={props.note} />
               </div>
             </div>
           </div>
@@ -751,13 +764,17 @@ const Note: Component<NoteProps> = (props) => {
               <NoteReplyToHeader note={props.note} defaultParentAuthor={props.defaultParentAuthor} />
 
               <div class={styles.message}>
-                <ParsedNote
+                <TranslatableNoteContent
                   note={props.note}
                   shorten={props.shorten}
                   width={Math.min(508, window.innerWidth - 72)}
                   margins={58}
                   footerSize="short"
                 />
+              </div>
+
+              <div class={styles.translationRow}>
+                <NoteTranslation note={props.note} />
               </div>
             </div>
           </div>
