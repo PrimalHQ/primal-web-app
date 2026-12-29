@@ -2340,6 +2340,176 @@ export const settings = {
       },
     },
   },
+  translation: {
+    title: {
+      id: 'settings.translation.title',
+      defaultMessage: 'Translation',
+      description: 'Title of the note translation settings sub-page',
+    },
+    caption: {
+      id: 'settings.translation.caption',
+      defaultMessage: 'Translate notes on demand',
+      description: 'Caption of the note translation settings sub-page',
+    },
+    description: {
+      id: 'settings.translation.description',
+      defaultMessage: 'Notes are only sent for translation when you press Translate. If your browser offers on-device translation, it is used first and nothing leaves your device. Otherwise the LibreTranslate-compatible endpoint you configure below is used.',
+      description: 'Description of the note translation settings sub-page',
+    },
+    onDevice: {
+      id: 'settings.translation.onDevice',
+      defaultMessage: 'Use on-device translation when the browser supports it',
+      description: 'Toggle label for on-device note translation',
+    },
+    onDeviceHint: {
+      id: 'settings.translation.onDeviceHint',
+      defaultMessage: 'Uses the browser built-in Translator and LanguageDetector APIs. No network request is made.',
+      description: 'Hint for the on-device note translation toggle',
+    },
+    onDeviceDetected: {
+      id: 'settings.translation.onDeviceDetected',
+      defaultMessage: 'On-device translation is available in this browser',
+      description: 'Status line when the browser has on-device translation',
+    },
+    onDeviceNotDetected: {
+      id: 'settings.translation.onDeviceNotDetected',
+      defaultMessage: 'On-device translation is not available in this browser',
+      description: 'Status line when the browser lacks on-device translation',
+    },
+    targetLanguage: {
+      id: 'settings.translation.targetLanguage',
+      defaultMessage: 'Translate notes into',
+      description: 'Label for the translation target language picker',
+    },
+    targetLanguageDefault: {
+      id: 'settings.translation.targetLanguageDefault',
+      defaultMessage: 'Browser language',
+      description: 'Default option of the translation target language picker',
+    },
+    targetLanguageHint: {
+      id: 'settings.translation.targetLanguageHint',
+      defaultMessage: 'Changing this clears translations already shown in notes.',
+      description: 'Hint below the translation target language picker',
+    },
+    endpointLabel: {
+      id: 'settings.translation.endpointLabel',
+      defaultMessage: 'LibreTranslate-compatible endpoint',
+      description: 'Label for the translation endpoint input',
+    },
+    endpointPlaceholder: {
+      id: 'settings.translation.endpointPlaceholder',
+      defaultMessage: 'https://translate.example.com',
+      description: 'Placeholder for the translation endpoint input',
+    },
+    endpointHint: {
+      id: 'settings.translation.endpointHint',
+      defaultMessage: 'Leave empty to use on-device translation only. Primal never sends notes to a third-party service by default.',
+      description: 'Hint for the translation endpoint input',
+    },
+    apiKeyLabel: {
+      id: 'settings.translation.apiKeyLabel',
+      defaultMessage: 'API key (optional)',
+      description: 'Label for the translation API key input',
+    },
+    apiKeyPlaceholder: {
+      id: 'settings.translation.apiKeyPlaceholder',
+      defaultMessage: 'API key',
+      description: 'Placeholder for the translation API key input',
+    },
+    save: {
+      id: 'settings.translation.save',
+      defaultMessage: 'Save',
+      description: 'Save button of the translation settings sub-page',
+    },
+    saved: {
+      id: 'settings.translation.saved',
+      defaultMessage: 'Translation settings saved',
+      description: 'Confirmation after saving translation settings',
+    },
+    invalidEndpoint: {
+      id: 'settings.translation.invalidEndpoint',
+      defaultMessage: 'Enter a valid http(s) URL',
+      description: 'Error shown for an invalid translation endpoint',
+    },
+    clearCache: {
+      id: 'settings.translation.clearCache',
+      defaultMessage: 'Clear cached translations',
+      description: 'Button to clear cached note translations',
+    },
+    cacheCleared: {
+      id: 'settings.translation.cacheCleared',
+      defaultMessage: 'Cached translations cleared',
+      description: 'Confirmation after clearing cached translations',
+    },
+  },
+};
+
+export const noteTranslate = {
+  translatePost: {
+    id: 'noteTranslate.translatePost',
+    defaultMessage: 'Translate post',
+    description: 'Button shown below a note to translate it',
+  },
+  translating: {
+    id: 'noteTranslate.translating',
+    defaultMessage: 'Translating…',
+    description: 'Shown while a note is being translated',
+  },
+  showOriginal: {
+    id: 'noteTranslate.showOriginal',
+    defaultMessage: 'Show original',
+    description: 'Button shown while a translated note is displayed',
+  },
+  translatedFrom: {
+    id: 'noteTranslate.translatedFrom',
+    defaultMessage: 'Translated from {language}',
+    description: 'Detected source language of a translated note',
+  },
+  alreadyInLanguage: {
+    id: 'noteTranslate.alreadyInLanguage',
+    defaultMessage: 'Already in {language}',
+    description: 'Shown when a note is detected to be in the reader language already',
+  },
+  translateFromLabel: {
+    id: 'noteTranslate.translateFromLabel',
+    defaultMessage: 'Not right? Translate from',
+    description: 'Label for the per-note source language correction picker',
+  },
+  sourceAuto: {
+    id: 'noteTranslate.sourceAuto',
+    defaultMessage: 'Auto-detect',
+    description: 'Option to let the provider detect the source language',
+  },
+  retry: {
+    id: 'noteTranslate.retry',
+    defaultMessage: 'Retry',
+    description: 'Retry link after a failed note translation',
+  },
+  errorNothing: {
+    id: 'noteTranslate.errorNothing',
+    defaultMessage: 'Nothing to translate',
+    description: 'Error when a note has no translatable prose',
+  },
+  errorNoProvider: {
+    id: 'noteTranslate.errorNoProvider',
+    defaultMessage: 'Translation is not set up. Add an endpoint in Settings → Translation.',
+    description: 'Error when no translation provider is available',
+  },
+  errorInvalidEndpoint: {
+    id: 'noteTranslate.errorInvalidEndpoint',
+    defaultMessage: 'The translation endpoint is not valid. Check Settings → Translation.',
+    description: 'Error when the configured translation endpoint is invalid',
+  },
+  errorCorrupted: {
+    id: 'noteTranslate.errorCorrupted',
+    defaultMessage: 'The translation looked corrupted, so the original was kept.',
+    description: 'Error when the translated text failed integrity checks',
+  },
+  errorFailed: {
+    id: 'noteTranslate.errorFailed',
+    defaultMessage: 'Translation service unavailable. Try again.',
+    description: 'Generic error when the translation service fails',
+  },
 };
 
 export const scopeDescriptors: Record<string, ScopeDescriptor> = {
