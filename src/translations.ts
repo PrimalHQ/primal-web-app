@@ -3605,3 +3605,36 @@ export const oauth = {
     },
   },
 };
+
+export const noteTranslation = {
+  translate: {
+    id: 'noteTranslation.translate',
+    defaultMessage: 'Translate',
+    description: 'Link under a note that translates its text into the user language',
+  },
+  translating: {
+    id: 'noteTranslation.translating',
+    defaultMessage: 'Translating…',
+    description: 'Shown while a note is being translated',
+  },
+  showOriginal: {
+    id: 'noteTranslation.showOriginal',
+    defaultMessage: 'Show original',
+    description: 'Link under a translated note that shows the original text again',
+  },
+  sameLanguage: {
+    id: 'noteTranslation.sameLanguage',
+    defaultMessage: 'Already in your language',
+    description: 'Tooltip when the note is detected to already be in the user language',
+  },
+  unavailable: {
+    id: 'noteTranslation.unavailable',
+    defaultMessage: 'Translation is not available in this browser. Use Chrome’s on-device translator or add a LibreTranslate-compatible endpoint in settings.',
+    description: 'Shown when neither the browser translator nor a configured endpoint is available',
+  },
+  failed: {
+    id: 'noteTranslation.failed',
+    defaultMessage: 'Translation failed',
+    description: 'Prefix for the translation error message',
+  },
+};
