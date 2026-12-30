@@ -1,0 +1,34 @@
+.wrap {
+  display: block;
+  width: 100%;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--text-tertiary-2);
+}
+
+.action {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--accent-links);
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.muted {
+  color: var(--text-tertiary-2);
+}
